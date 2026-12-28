@@ -1,0 +1,154 @@
+package com.shifttracker.app.export
+
+import android.content.Context
+import android.net.Uri
+import androidx.core.content.FileProvider
+import com.shifttracker.app.data.AppDatabase
+import com.shifttracker.app.domain.ReviewReason
+import com.shifttracker.app.domain.ShiftHistory
+import com.shifttracker.app.format.Formats
+import com.shifttracker.app.model.Shift
+import com.shifttracker.app.model.ShiftChange
+import com.shifttracker.app.pay.PayRepository
+import com.shifttracker.app.plans.PlanTransfer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.io.OutputStream
+import java.time.Clock
+import java.time.Duration
+import java.time.LocalDate
+
+enum class ExportFormat(
+    val mimeType: String,
+    private val extension: String,
+    private val prefix: String = "shift-history",
+) {
+    PDF("application/pdf", "pdf"),
+    EXCEL("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"),
+    CSV("text/csv", "csv"),
+    JSON("application/json", "json"),
+
+    /** Not the history, but workplaces, schedule and pay, for another phone to import. */
+    PLAN("application/json", "json", "shift-plan"),
+    ;
+
+    fun fileName(date: LocalDate): String = "$prefix-$date.$extension"
+}
+
+data class ExportedShift(
+    val shift: Shift,
+    val reasons: Set<ReviewReason>,
+    val changes: List<ShiftChange>,
+    /** Hourly rate and pay in [com.shifttracker.app.domain.Money] units, if a rate is set. */
+    val rate: Long? = null,
+    val pay: Long? = null,
+    val currency: String? = null,
+) {
+    val worked: Duration?
+        get() = shift.finishedDuration()
+}
+
+/** Writes the shift history to a file the user picked, or to one that another app may read. */
+class ShiftExporter(
+    private val context: Context,
+    private val database: AppDatabase,
+    private val pay: PayRepository,
+    private val plans: PlanTransfer,
+    private val clock: Clock = Clock.systemUTC(),
+) {
+    private val sharedFiles = File(context.cacheDir, SHARED_FOLDER)
+
+    /** Throws [IOException] if the file cannot be written. */
+    suspend fun export(format: ExportFormat, file: Uri, period: Period = Period.ALL) {
+        val write = prepare(format, period)
+        withContext(Dispatchers.IO) {
+            try {
+                // "wt" also shortens an existing, longer file that the user chose to replace.
+                val stream = context.contentResolver.openOutputStream(file, "wt")
+                    ?: throw IOException("The file could not be opened")
+                stream.use(write)
+            } catch (e: SecurityException) {
+                throw IOException("Access to the file was refused", e)
+            }
+        }
+    }
+
+    /**
+     * Writes the file to the app's cache for the share sheet. Only the app the user picks may read
+     * it, and the next one replaces it. Throws [IOException] if it cannot be written.
+     */
+    suspend fun fileToShare(format: ExportFormat, period: Period = Period.ALL): Uri {
+        val write = prepare(format, period)
+        return withContext(Dispatchers.IO) {
+            deleteSharedFiles()
+            if (!sharedFiles.mkdirs()) throw IOException("The folder could not be created")
+            val file = File(sharedFiles, format.fileName(LocalDate.now()))
+            file.outputStream().use(write)
+            FileProvider.getUriForFile(context, context.packageName + ".files", file)
+        }
+    }
+
+    fun deleteSharedFiles() {
+        sharedFiles.deleteRecursively()
+    }
+
+    suspend fun report(period: Period): Report {
+        val now = clock.instant()
+        val rates = pay.currentRates()
+        val all = database.shifts().all().sortedBy { it.start.at }
+        // Worked out from all shifts, because one may overlap with another outside the period.
+        val reasons = ShiftHistory.reviewReasons(all, now)
+        val changes = database.shifts().allChanges().groupBy { it.shiftId }
+        val exported = all.filter { ShiftHistory.dayOf(it) in period }.map { shift ->
+            val rate = rates.rateOf(shift)
+            ExportedShift(
+                shift = shift,
+                reasons = reasons[shift.id].orEmpty(),
+                changes = changes[shift.id].orEmpty(),
+                rate = rate,
+                pay = if (shift.end == null) null else rates.payOf(shift, now),
+                currency = rate?.let { rates.currency.currencyCode },
+            )
+        }
+        return Report(
+            period = period,
+            shifts = exported,
+            rates = rates,
+            workplaces = database.workplaces().all(),
+            schedules = database.schedules().all(),
+            firstDayOfWeek = Formats.of(context).firstDayOfWeek,
+            now = now,
+        )
+    }
+
+    /** Collects everything first, so that a failure does not leave a half-written file. */
+    private suspend fun prepare(format: ExportFormat, period: Period): (OutputStream) -> Unit {
+        if (format == ExportFormat.PLAN) {
+            val text = plans.text()
+            return { it.write(text.toByteArray()) }
+        }
+        val report = report(period)
+        val labels = ReportLabels(context.resources)
+        val formats = Formats.of(context)
+        return when (format) {
+            ExportFormat.PDF -> { out -> PdfExport(labels, formats).write(report, out) }
+            ExportFormat.EXCEL -> { out -> ExcelExport(labels, formats).write(report, out) }
+            ExportFormat.CSV -> { out ->
+                out.write(CsvExport.write(report.shifts, report.now).toByteArray())
+            }
+
+            ExportFormat.JSON -> { out ->
+                out.write(JsonExport.write(report.shifts, report.now).toByteArray())
+            }
+
+            ExportFormat.PLAN -> error("Handled above")
+        }
+    }
+
+    private companion object {
+        /** Also named in res/xml/shared_files.xml. */
+        const val SHARED_FOLDER = "shared"
+    }
+}

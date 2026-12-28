@@ -1,0 +1,29 @@
+# Gradle and build output
+.gradle/
+.kotlin/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Machine-specific
+local.properties
+secrets.properties
+.idea/
+*.iml
+.DS_Store
+
+# Signing material must never be committed
+*.jks
+*.keystore
+keystore.properties
+
+# Exports saved from the app may contain personal work history
+shift-history-*.csv
+shift-history-*.json
+shift-history-*.pdf
+shift-history-*.xlsx
+shift-plan-*.json
+
+# Claude Code settings of one machine
+.claude/settings.local.json

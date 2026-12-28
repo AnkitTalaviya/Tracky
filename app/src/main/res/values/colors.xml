@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand">#00694D</color>
+    <!-- The same as the Compose background, so nothing flashes while the app starts. -->
+    <color name="window_background">#F2F8F5</color>
+</resources>

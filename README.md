@@ -1,0 +1,197 @@
+# Shift Tracker
+
+An Android app that starts and ends your work shifts when you arrive at and leave work, reminds you
+of planned shifts and works out your pay. Your data stays on the phone: there is no server and no
+account. The app uses the internet only for the optional map.
+
+Built with Kotlin, Jetpack Compose, Material 3, Room and DataStore. It runs on Android 8.0 (API 26)
+and later. Automatic tracking also needs Google Play services. Without them, everything else works
+and you clock in and out by hand.
+
+## Open and run it
+
+1. Install a current stable Android Studio that supports Android Gradle Plugin 9.5.
+2. Choose **File > Open** and select this folder. Let the Gradle sync finish. It downloads the
+   libraries and, if needed, Android SDK Platform 37.2.
+3. Choose a device and press **Run**.
+   - **Phone:** turn on Developer options and USB debugging, then connect it.
+   - **Emulator:** in Device Manager, create one with a **Google Play** system image. Images without
+     Google Play services cannot track automatically.
+
+From a terminal, with `JAVA_HOME` set to a JDK 17 or later:
+
+```
+./gradlew installDebug        # Windows: gradlew.bat installDebug
+```
+
+A release build (`./gradlew assembleRelease`) is not signed. To make one you can install, use
+**Build > Generate Signed App Bundle or APK**. Keep the signing key: updates that keep your shifts
+must be signed with the same one. If you want to publish the app, first change `applicationId` in
+`app/build.gradle.kts` to a name you own.
+
+### If the sync fails with "PKIX path building failed"
+
+An antivirus program such as Norton is probably inspecting encrypted connections, and Java does not
+trust its certificate. On Windows, add this line to `C:\Users\<you>\.gradle\gradle.properties`:
+
+```
+systemProp.javax.net.ssl.trustStoreType=Windows-ROOT
+```
+
+If that is not enough, install a full JDK 17 or later and choose it in **Settings > Build,
+Execution, Deployment > Build Tools > Gradle > Gradle JDK**.
+
+## Set up a workplace
+
+1. In **Workplaces**, tap **Add workplace** and enter a name.
+2. Set the location. At work, tap **Use current location** and allow the *precise* location. From
+   anywhere else, tap **Pick on a map**, then search for the shop or address, or tap the place. The map opens
+   where you are, if the app may read your position. Tapping the symbol or name of a shop or cafe
+   selects that place and fills in its name.
+3. Adjust the radius if needed. 150 m suits most places. Below that, Android misses more arrivals.
+   Tap **Save**.
+4. In **Schedule**, add your workdays, your start and end times, and how early or late an arrival
+   may start a shift. If the end time is earlier than the start, the shift ends the next day.
+5. On **Home**, tap **Turn on** and follow the steps. For background location, choose **Allow all
+   the time**.
+
+Arriving alone does nothing, because you may only be shopping. After 50 minutes you are asked whether
+to start a shift, with the nearest full hour (11:00 if you came at 10:50) or a time of your own. When
+you leave for longer than the grace period (15 minutes), you are asked the same about the end. If you
+miss the question and leave after a long stay, you are asked whether to add the whole visit. Settings
+lets you change the minimum stay, the grace period and the rounding, or let shifts start and end by
+themselves. The exact arrival and departure times always stay with the shift.
+
+## Plan single shifts
+
+Tap **+** in **History**, or **Plan a shift** in **Schedule**, and choose the date and times. A shift
+that is over goes into your history. One that is not over yet becomes a planned shift:
+
+- It can remind you by notification or by alarm, as long before the start as you choose. An alarm
+  rings for up to 5 minutes, or until you stop it.
+- Reminders need notifications. To be on time, they also need **Alarms & reminders**, which Android
+  leaves off for new apps. The app shows what is missing and opens the right setting.
+- It counts as scheduled for automatic tracking.
+- If it passes without a recorded shift, the app asks whether you worked it. It never assumes so.
+
+## Pay
+
+Set the currency and your usual hourly rate in **Settings**. A workplace or a single shift can have
+its own rate. When you change a rate, shifts already recorded keep their pay unless you choose
+otherwise. Pay is hours worked times hourly rate, without breaks, overtime or tax.
+
+## Export, send and import
+
+- **Shifts:** the share button in **History** creates a PDF, Excel, CSV or JSON file for any period.
+  Send it straight to another app or save it.
+- **Schedule and pay:** **Settings** can send, save and import one file with your workplaces,
+  schedules, planned shifts and hourly rates. Importing adds what is missing and deletes nothing, but
+  it replaces the usual hourly rate and the currency.
+- Recorded shifts cannot be imported.
+
+## What to expect from automatic times
+
+Android decides when to report an arrival or departure. It usually takes 2 to 3 minutes, and longer
+when the phone has been lying still. Automatic times are therefore labelled as location-based
+estimates. You can edit each one, and the detected and reported times are kept next to the saved one.
+
+Tracking pauses, and the app says so, while location is off, a permission is missing, or Google
+Location Accuracy is off. After a restart or an app update, it resumes by itself. After a **Force
+stop**, Android keeps every app inactive until you open it again. Some manufacturers also stop
+background apps to save battery. If arrivals are often missed, allow unrestricted battery use for
+Shift Tracker in Android's settings.
+
+## Manual checklist
+
+Use a debug build. On an emulator, set positions under **Extended controls > Location** and open
+Google Maps next to the app, because an idle emulator never looks for its location.
+
+| Check | Steps | Expected |
+|---|---|---|
+| Manual shift | Without granting any permission, tap **Clock in**, then **Clock out**. | One shift in History, marked "Set by hand". **Undo** reverses each step. |
+| Arrival | Turn on tracking while away, then go to the workplace. For a quick test, set **Minimum stay** to 10 minutes. | Home shows that you are there. After the minimum stay, a notification offers the nearest full hour and **Custom start**. The app does not open. |
+| Short visit | Leave before the minimum stay is over. | No notification and no shift. |
+| Missed question | Stay longer than the minimum, ignore the notification and leave. | After the grace period, you are asked whether to add the visit. |
+| Departure and return | Leave, then return within the grace period. | Home shows the pending end, then drops it. The shift keeps running. |
+| Departure | Leave and stay away longer than the grace period. | A notification offers the nearest full hour and **Custom end**. |
+| Permission denied | Deny location, or set it to "Only while using the app". | Manual clocking works. Home says what is missing and how to fix it. |
+| Notifications denied | Deny notifications, then arrive and stay. | Home asks the same questions. |
+| Restart | Restart the phone during a shift, unlock it, wait two minutes, then leave. | The shift is still running, and leaving starts the grace period. |
+| Duplicate events | Send the same arrival twice with the commands below. | Still one question. **Settings > Tracking log** lists the second one as ignored. |
+| CSV export | **History > Export or send shifts**, choose CSV, save the file and open it in a spreadsheet. | One row per shift with times, sources, time zone, rate and pay. |
+| PDF and Excel | On the same page, choose PDF or Excel and tap **Send to an app**. | Android's share sheet opens, and the app you choose receives the file. |
+| Map | Tap **Pick on a map**, search for a shop, then tap the name of another one. | The map opens where you are. The pin and circle move to each place. **Use** puts its position and name into the workplace. |
+| Reminder | Plan a shift 10 minutes ahead with an alarm 5 minutes before, and lock the phone. | The alarm rings on time, and **Stop** silences it. |
+| Pay | Set an hourly rate of 20 and add a past shift of 3 hours. | History shows 60.00 for it. |
+| Schedule and pay | Save the file, then import it on another phone, or here after **Delete all data**. | Workplaces, schedules, planned shifts and rates are back. |
+| Delete everything | **Settings > Delete all data**. | The app is empty, and tracking is off. |
+
+Debug builds can play events without moving the phone:
+
+```
+adb shell am broadcast -n com.shifttracker.app/.debug.SimulateGeofenceReceiver --es event arrive
+adb shell am broadcast -n com.shifttracker.app/.debug.SimulateGeofenceReceiver --es event leave
+```
+
+Add `--ei minutesAgo 20` for an event that is reported late, or `--el workplace 2` for a workplace
+other than the first.
+
+## What needs a real phone
+
+An emulator with Google Play services covers permissions, real geofence events from simulated
+positions, restarts and notifications. It cannot show:
+
+- how late or how reliably arrivals and departures are reported in your building, on your route and
+  with your phone's Wi-Fi, mobile network and GPS
+- battery use over a working day
+- how loud the alarm is, and what your Do Not Disturb settings let through
+- battery-saving rules of manufacturers such as Samsung, Xiaomi or OnePlus
+- events after the phone has been in deep sleep for hours
+
+Try it for a few working days and compare it with your real times before relying on it.
+
+## Tests
+
+```
+./gradlew testDebugUnitTest              # schedules, history, pay and export rules, no device needed
+./gradlew connectedDebugAndroidTest      # tracking, database, reminders and import, needs a device
+./gradlew lintDebug
+```
+
+The device tests delete the app's data and uninstall it. Use an emulator, not the phone that holds
+your shifts.
+
+## How the code is organised
+
+All packages are below `app/src/main/java/com/shifttracker/app`.
+
+| Package | Contents |
+|---|---|
+| `model` | Workplaces, schedules, shifts and tracking state |
+| `domain` | Rules without Android code: schedules, planned shifts, pay, what a geofence event means, history |
+| `data` | Room database and DataStore settings |
+| `tracking` | `ShiftEngine`, the only place that starts and ends shifts, plus geofence registration and recovery |
+| `plans` | Planned shifts, their reminders and alarm, and the schedule and pay file |
+| `pay` | Currency and hourly rates |
+| `notifications` | Notifications with their actions |
+| `export` | PDF, Excel, CSV and JSON files |
+| `ui` | Compose screens |
+
+Times are stored as instants together with the time zone of the shift, so durations stay correct when
+the clocks change. Whenever you change a database table, raise the version in `AppDatabase` and add a
+migration, so that updates keep existing shifts. Room writes each version to `app/schemas`.
+
+## Privacy
+
+The app stores workplaces, schedules, planned shifts, hourly rates, shifts, and a 60-day log of arrival and departure events for
+troubleshooting. It never stores your position in between, and it is excluded from Android's cloud
+backup. Exports go only where you save or send them. To move to a new phone, import the schedule and
+pay file there. Your shift history can be exported to keep, but not imported.
+
+The app uses the internet only when you open the map or search on it. The map comes from
+[OpenFreeMap](https://openfreemap.org), which needs no key or account and sees the area you look at.
+Searches go to [Photon](https://photon.komoot.io), which also gets the rough position of the map. If it
+finds nothing, the phone's address service, usually Google's, is asked. Your shifts and pay are never part of that.
+
+Google Play services does the watching on the phone. How Google handles Location Accuracy is up to
+your Google settings.

@@ -1,0 +1,122 @@
+package com.shifttracker.app.export
+
+import com.shifttracker.app.R
+import com.shifttracker.app.domain.Money
+import com.shifttracker.app.format.Formats
+import com.shifttracker.app.model.ShiftTime
+import java.io.OutputStream
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/** The history as a workbook with one sheet each for shifts, weeks and the weekly schedule. */
+class ExcelExport(private val labels: ReportLabels, private val formats: Formats) {
+
+    fun write(report: Report, out: OutputStream) = Xlsx.write(
+        listOf(shifts(report), weeks(report), schedule(report)),
+        Money.digits(report.rates.currency),
+        out,
+    )
+
+    private fun shifts(report: Report): Sheet {
+        val code = report.rates.currency.currencyCode
+        val header = headings(
+            labels[R.string.report_date],
+            labels[R.string.workplace],
+            labels[R.string.start],
+            labels[R.string.end],
+            labels[R.string.report_hours],
+            labels.withUnit(R.string.hourly_rate, code),
+            labels.withUnit(R.string.pay, code),
+            labels[R.string.report_start_source],
+            labels[R.string.report_end_source],
+            labels[R.string.report_to_check],
+            labels[R.string.notes],
+        )
+        val rows = report.shifts.map { exported ->
+            val shift = exported.shift
+            listOf(
+                Cell.Date(shift.start.at.atZone(shift.zone).toLocalDate()),
+                Cell.Text(shift.workplaceName.orEmpty()),
+                Cell.Time(local(shift.start, shift.zone)),
+                shift.end?.let { Cell.Time(local(it, shift.zone)) }
+                    ?: Cell.Text(labels.missingEnd(shift)),
+                exported.worked?.let { Cell.Hours(it) } ?: Cell.Empty,
+                exported.rate?.let { Cell.Amount(Money.toDecimal(it)) } ?: Cell.Empty,
+                exported.pay?.let { Cell.Amount(Money.toDecimal(it)) } ?: Cell.Empty,
+                Cell.Text(labels.source(shift.start)),
+                Cell.Text(shift.end?.let(labels::source).orEmpty()),
+                Cell.Text(exported.reasons.joinToString("; ", transform = labels::reason)),
+                Cell.Text(shift.notes, wraps = true),
+            )
+        }
+        val last = rows.size + 1
+        val total = listOf(
+            Cell.Text(labels[R.string.total], bold = true),
+            Cell.Empty,
+            Cell.Empty,
+            Cell.Empty,
+            Cell.Hours(report.worked, bold = true, sumOf = "E2:E$last"),
+            Cell.Empty,
+            report.pay?.let { Cell.Amount(Money.toDecimal(it), bold = true, sumOf = "G2:G$last") }
+                ?: Cell.Empty,
+        )
+        return Sheet(
+            labels[R.string.report_shifts],
+            listOf(12, 22, 11, 11, 9, 18, 16, 24, 24, 28, 40),
+            listOf(header) + rows + if (rows.isEmpty()) emptyList() else listOf(total),
+        )
+    }
+
+    private fun weeks(report: Report): Sheet {
+        val header = headings(
+            labels[R.string.report_week_from],
+            labels[R.string.report_week_to],
+            labels[R.string.report_shifts],
+            labels[R.string.report_hours],
+            labels.withUnit(R.string.pay, report.rates.currency.currencyCode),
+        )
+        val rows = report.weeks.map { week ->
+            listOf(
+                Cell.Date(week.firstDay),
+                Cell.Date(week.firstDay.plusDays(6)),
+                Cell.Count(week.shifts.size),
+                Cell.Hours(week.worked),
+                week.pay?.let { Cell.Amount(Money.toDecimal(it)) } ?: Cell.Empty,
+            )
+        }
+        return Sheet(labels[R.string.report_weeks], listOf(12, 12, 9, 9, 16), listOf(header) + rows)
+    }
+
+    private fun schedule(report: Report): Sheet {
+        val header = headings(
+            labels[R.string.workplace],
+            labels[R.string.workdays],
+            labels[R.string.start],
+            labels[R.string.end],
+            labels[R.string.report_hours],
+            labels.withUnit(R.string.hourly_rate, report.rates.currency.currencyCode),
+        )
+        val names = report.workplaces.associate { it.id to it.name }
+        val rows = report.schedules.map { schedule ->
+            listOf(
+                Cell.Text(names[schedule.workplaceId].orEmpty()),
+                Cell.Text(formats.weekdays(schedule.days)),
+                Cell.Text(schedule.startTime.toString()),
+                Cell.Text(schedule.endTime.toString()),
+                Cell.Hours(schedule.nominalDuration),
+                report.rates.usualRate(schedule.workplaceId)
+                    ?.let { Cell.Amount(Money.toDecimal(it)) } ?: Cell.Empty,
+            )
+        }
+        return Sheet(
+            labels[R.string.tab_schedule],
+            listOf(22, 24, 9, 9, 9, 18),
+            listOf(header) + rows,
+        )
+    }
+
+    private fun headings(vararg names: String) = names.map { Cell.Text(it, bold = true) }
+
+    private fun local(time: ShiftTime, zone: ZoneId): LocalDateTime =
+        time.at.atZone(zone).toLocalDateTime().withSecond(0).withNano(0)
+}

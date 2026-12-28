@@ -1,0 +1,87 @@
+package com.shifttracker.app.domain
+
+import com.shifttracker.app.model.Shift
+import java.time.DayOfWeek
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
+
+/** Why a shift deserves a second look. */
+enum class ReviewReason { START_UNCERTAIN, END_UNCERTAIN, END_MISSING, STILL_RUNNING, OVERLAPS, VERY_LONG }
+
+data class DaySection(val date: LocalDate, val total: Duration, val shifts: List<Shift>)
+
+data class WeekSection(val firstDay: LocalDate, val total: Duration, val days: List<DaySection>) {
+    val lastDay: LocalDate
+        get() = firstDay.plusDays(6)
+}
+
+object ShiftHistory {
+
+    private val VERY_LONG: Duration = Duration.ofHours(24)
+
+    /** The day a shift belongs to is the day it started, in the zone it was recorded in. */
+    fun dayOf(shift: Shift): LocalDate = shift.start.at.atZone(shift.zone).toLocalDate()
+
+    /** Newest week first, newest day first. Shifts with no known end count as zero in the totals. */
+    fun byWeek(shifts: List<Shift>, firstDayOfWeek: DayOfWeek, now: Instant): List<WeekSection> =
+        shifts
+            .groupBy { dayOf(it) }
+            .map { (date, day) ->
+                DaySection(date, total(day, now), day.sortedByDescending { it.start.at })
+            }
+            .groupBy { it.date.with(TemporalAdjusters.previousOrSame(firstDayOfWeek)) }
+            .map { (firstDay, days) ->
+                WeekSection(
+                    firstDay = firstDay,
+                    total = days.fold(Duration.ZERO) { sum, day -> sum + day.total },
+                    days = days.sortedByDescending { it.date },
+                )
+            }
+            .sortedByDescending { it.firstDay }
+
+    fun total(shifts: List<Shift>, now: Instant): Duration =
+        shifts.fold(Duration.ZERO) { sum, shift -> sum + (shift.duration(now) ?: Duration.ZERO) }
+
+    /** Everything worth checking, keyed by shift ID. Shifts with nothing to check are left out. */
+    fun reviewReasons(shifts: List<Shift>, now: Instant): Map<Long, Set<ReviewReason>> {
+        val overlapping = overlappingIds(shifts, now)
+        return shifts
+            .associate { it.id to reasonsFor(it, it.id in overlapping, now) }
+            .filterValues { it.isNotEmpty() }
+    }
+
+    private fun reasonsFor(shift: Shift, overlaps: Boolean, now: Instant): Set<ReviewReason> =
+        buildSet {
+            if (shift.isEndMissing) add(ReviewReason.END_MISSING)
+            if (shift.isActive && now >= shift.overdueAt) add(ReviewReason.STILL_RUNNING)
+            if (shift.start.needsReview) add(ReviewReason.START_UNCERTAIN)
+            if (shift.end?.needsReview == true) add(ReviewReason.END_UNCERTAIN)
+            if (overlaps) add(ReviewReason.OVERLAPS)
+            if (!shift.isActive && (shift.duration(now) ?: Duration.ZERO) > VERY_LONG) {
+                add(ReviewReason.VERY_LONG)
+            }
+        }
+
+    private fun overlappingIds(shifts: List<Shift>, now: Instant): Set<Long> {
+        val spans = shifts
+            .mapNotNull { shift ->
+                val end = shift.end?.at ?: if (shift.isActive) now else return@mapNotNull null
+                Triple(shift.id, shift.start.at, end)
+            }
+            .sortedBy { it.second }
+        val result = mutableSetOf<Long>()
+        // Sorted by start, so it is enough to compare each shift with the latest end seen so far.
+        var latest: Triple<Long, Instant, Instant>? = null
+        for (span in spans) {
+            val previous = latest
+            if (previous != null && span.second < previous.third) {
+                result += previous.first
+                result += span.first
+            }
+            if (previous == null || span.third > previous.third) latest = span
+        }
+        return result
+    }
+}

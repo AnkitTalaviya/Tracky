@@ -1,0 +1,557 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Shift Tracker</string>
+
+    <!-- General -->
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="done">Done</string>
+    <string name="back">Back</string>
+    <string name="go_on">Continue</string>
+    <string name="try_again">Try again</string>
+    <string name="turn_on">Turn on</string>
+    <string name="fix_it">Fix this</string>
+    <string name="open_settings">Open settings</string>
+    <string name="discard_title">Discard your changes?</string>
+    <string name="discard_text">What you changed on this screen has not been saved.</string>
+    <string name="discard">Discard</string>
+    <string name="keep_editing">Keep editing</string>
+
+    <!-- Dates and times -->
+    <string name="time_range">%1$s – %2$s</string>
+    <string name="day_and_time">%1$s, %2$s</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="tomorrow">Tomorrow</string>
+    <string name="every_day">Every day</string>
+    <string name="duration_minutes">%1$d min</string>
+    <string name="duration_hours">%1$d h</string>
+    <string name="duration_hours_minutes">%1$d h %2$d min</string>
+    <plurals name="hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <plurals name="minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+
+    <!-- How a time was recorded -->
+    <string name="source_automatic">Location-based estimate</string>
+    <string name="source_manual">Set by hand</string>
+
+    <!-- Tabs -->
+    <string name="tab_home">Home</string>
+    <string name="tab_workplaces">Workplaces</string>
+    <string name="tab_schedule">Schedule</string>
+    <string name="tab_history">History</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Home -->
+    <string name="off_shift">Off shift</string>
+    <string name="on_shift">On shift</string>
+    <string name="on_shift_at">On shift at %1$s</string>
+    <string name="clock_in">Clock in</string>
+    <string name="clock_out">Clock out</string>
+    <string name="clock_in_at_workplace">Clock in at</string>
+    <string name="clocked_in_at">Clocked in at %1$s</string>
+    <string name="clocked_out_at">Clocked out at %1$s</string>
+    <string name="no_workplace">No workplace</string>
+    <string name="nothing_scheduled">Nothing scheduled</string>
+    <string name="scheduled_now_at">Scheduled now at %1$s</string>
+    <string name="next_shift_at">Next shift at %1$s</string>
+    <string name="since_time">Since %1$s</string>
+    <string name="elapsed_time">Time on shift: %1$s</string>
+    <string name="scheduled_range">Scheduled %1$s – %2$s</string>
+    <string name="start_uncertain">The start time is uncertain. Please check it.</string>
+    <string name="edit_this_shift">Edit this shift</string>
+    <string name="this_week">This week</string>
+    <string name="left_at">You left %1$s at %2$s</string>
+    <string name="left_unknown">You are no longer at %1$s</string>
+    <string name="grace_text_auto">The shift ends at that time unless you are back by %1$s.</string>
+    <string name="grace_text_ask">If you are not back by %1$s, you will be asked whether the shift ended.</string>
+    <string name="overdue_text">This shift has been running since %1$s. If you forgot to clock out, set the time it ended.</string>
+
+    <!-- Tracking status -->
+    <string name="tracking_on">Automatic tracking is on</string>
+    <plurals name="watching_workplaces">
+        <item quantity="one">Watching %2$s. Arrivals and departures can be reported a few minutes late.</item>
+        <item quantity="other">Watching %1$d workplaces. Arrivals and departures can be reported a few minutes late.</item>
+    </plurals>
+    <string name="tracking_off">Automatic tracking is off</string>
+    <string name="tracking_off_text">Shifts are recorded only when you clock in and out yourself.</string>
+    <string name="tracking_blocked">Automatic tracking is not working</string>
+    <string name="use_manual_controls">Until then, clock in and out by hand.</string>
+    <string name="tracking_nothing_to_watch">No workplace is being watched</string>
+    <string name="tracking_nothing_to_watch_text">Add a workplace, or switch one on, to record shifts automatically.</string>
+    <string name="blocked_play_services">Google Play services is missing, disabled or out of date on this phone. Automatic tracking depends on it.</string>
+    <string name="blocked_permission">Shift Tracker is not allowed to use your location.</string>
+    <string name="blocked_precise">Shift Tracker only gets your approximate location, which is too coarse to recognise a workplace.</string>
+    <string name="blocked_background">Shift Tracker may only use your location while it is open, so it cannot notice when you arrive or leave.</string>
+    <string name="blocked_location_off">Location is turned off on this phone.</string>
+    <string name="blocked_failed">Android could not start watching your workplaces. The app keeps trying.</string>
+    <string name="notifications_off">Notifications are off</string>
+    <string name="notifications_off_text">You will not be told when a shift starts, ends or needs an answer. Check the Home screen instead.</string>
+    <string name="notifications_on">You are told when a shift starts, ends or needs an answer</string>
+    <string name="battery_restricted">Battery use is restricted</string>
+    <string name="battery_restricted_text">Android may hold back arrivals and departures. Allow background battery use for Shift Tracker to avoid this.</string>
+
+    <!-- First steps -->
+    <string name="first_steps">Record shifts automatically</string>
+    <string name="step_workplace">Add your workplace</string>
+    <string name="step_workplace_text">From your current location or on the map</string>
+    <string name="step_schedule">Add your schedule</string>
+    <string name="step_schedule_text">Shows your next shift and lets shifts start by themselves</string>
+    <string name="step_tracking">Turn on automatic tracking</string>
+    <string name="step_tracking_text">Lets your phone notice when you arrive and leave</string>
+    <string name="step_done">Done</string>
+    <string name="step_open">Not done yet</string>
+
+    <!-- Workplaces -->
+    <string name="workplace">Workplace</string>
+    <string name="add_workplace">Add workplace</string>
+    <string name="edit_workplace">Edit workplace</string>
+    <string name="delete_workplace">Delete workplace</string>
+    <string name="delete_workplace_title">Delete %1$s?</string>
+    <string name="delete_workplace_text">Its location and schedules are deleted too. Planned shifts stay, without a workplace. Shifts you recorded there stay in your history and keep their pay.</string>
+    <string name="no_workplaces">No workplaces yet</string>
+    <string name="no_workplaces_text">Add the place where you work, on the spot or on the map. Shift Tracker can then notice when you arrive and leave.</string>
+    <string name="workplace_name">Name</string>
+    <string name="location">Location</string>
+    <string name="location_missing">Use your current location while you are at work, or pick the place on the map.</string>
+    <string name="location_accuracy">Accurate to about %1$d m</string>
+    <string name="use_current_location">Use current location</string>
+    <string name="update_to_current_location">Move to current location</string>
+    <string name="measuring">Finding your location…</string>
+    <string name="radius">Radius</string>
+    <string name="meters">%1$d m</string>
+    <string name="radius_meters">Radius %1$d m</string>
+    <string name="radius_text">You count as at work inside this circle. 150 m suits most places. Smaller circles are missed more often, and larger ones start and end shifts further away.</string>
+    <string name="include_in_tracking">Watch this workplace</string>
+    <string name="include_in_tracking_text">Used when automatic tracking is on</string>
+    <string name="watch_place">Watch %1$s</string>
+    <string name="place_not_watched">Not watched</string>
+    <string name="place_tracking_off">Automatic tracking is off</string>
+    <string name="place_watched">Tracking is active</string>
+    <string name="place_watched_here">Tracking is active. You are here.</string>
+    <string name="place_blocked">Tracking is not working. See Home.</string>
+    <string name="why_location">Why your location is needed</string>
+    <string name="why_location_text">Shift Tracker reads your position once to save where this workplace is. It is stored only on this phone.</string>
+    <string name="precise_needed">Precise location is needed</string>
+    <string name="precise_needed_text">Your approximate location covers several kilometres. Choose the precise location so the app can recognise your workplace.</string>
+    <string name="location_is_off">Location is off</string>
+    <string name="location_is_off_text">Turn on location for this phone in Android’s settings.</string>
+    <string name="location_not_found">Your location was not found</string>
+    <string name="location_not_found_text">Move closer to a window or go outside, then try again.</string>
+    <string name="location_inaccurate">The position is not accurate enough</string>
+    <string name="location_inaccurate_text">It is only good to about %1$d m, so it was not used. Turn on Wi-Fi, or move closer to a window, and try again.</string>
+
+    <!-- Schedule -->
+    <string name="add_schedule">Add schedule</string>
+    <string name="edit_schedule">Edit schedule</string>
+    <string name="delete_schedule">Delete schedule</string>
+    <string name="delete_schedule_title">Delete this schedule?</string>
+    <string name="delete_schedule_text">Your next shifts no longer show these times, and arriving no longer counts as scheduled. Recorded shifts are kept.</string>
+    <string name="workplace_first">Add a workplace first</string>
+    <string name="workplace_first_text">Every scheduled shift belongs to a workplace.</string>
+    <string name="go_to_workplaces">Go to Workplaces</string>
+    <string name="no_schedule_yet">No schedule yet</string>
+    <string name="no_schedule_yet_text">Add your working hours to see your next shift here, and to let shifts start by themselves if you want.</string>
+    <string name="repeats_weekly">Repeats every week</string>
+    <string name="ends_next_day">%1$s, ends the next day</string>
+    <string name="auto_start_window">Arriving from %1$s to %2$s counts as this shift</string>
+    <string name="day_off">nothing scheduled</string>
+    <string name="workdays">Workdays</string>
+    <string name="pick_a_day">Choose at least one day.</string>
+    <string name="start">Start</string>
+    <string name="end">End</string>
+    <string name="window">Arrival window</string>
+    <string name="window_text">Arriving in this window counts as coming to this shift. If you chose to start shifts automatically, only these arrivals do.</string>
+    <string name="window_opens">From</string>
+    <string name="window_closes">Until</string>
+    <string name="window_at_start">Start of the shift</string>
+    <string name="window_until_end">End of the shift</string>
+    <string name="window_before">%1$s before the start</string>
+    <string name="window_after">%1$s after the start</string>
+
+    <!-- History -->
+    <string name="no_shifts">No shifts yet</string>
+    <string name="no_shifts_text">Your shifts appear here once you clock in. You can also add one by date and time.</string>
+    <string name="running_now">Still running</string>
+    <string name="end_unknown">End unknown</string>
+    <plurals name="shifts_to_check">
+        <item quantity="one">%d shift to check</item>
+        <item quantity="other">%d shifts to check</item>
+    </plurals>
+    <string name="review_start">The start time is uncertain</string>
+    <string name="review_end">The end time is uncertain</string>
+    <string name="review_missing">The end time is missing</string>
+    <string name="review_running">Running unusually long</string>
+    <string name="review_overlaps">Overlaps another shift</string>
+    <string name="review_long">Longer than 24 hours</string>
+
+    <!-- Shift editor -->
+    <string name="add_shift">Add shift</string>
+    <string name="edit_shift">Edit shift</string>
+    <string name="delete_shift">Delete shift</string>
+    <string name="delete_shift_title">Delete this shift?</string>
+    <string name="delete_shift_text">The shift and its change history are removed for good.</string>
+    <string name="please_check">Please check this shift</string>
+    <string name="uncertain_text">The phone reported this late, or tracking had been interrupted. Correct the time, or confirm it.</string>
+    <string name="times_are_right">Times are right</string>
+    <string name="date_of">%1$s date</string>
+    <string name="time_of">%1$s time</string>
+    <string name="end_at_time">Ended at</string>
+    <string name="end_not_known">I don’t know</string>
+    <string name="end_not_known_text">The shift is saved without an end and does not count towards your totals.</string>
+    <string name="duration_is">Duration: %1$s</string>
+    <string name="notes">Notes</string>
+    <string name="event_times">%1$s: detected at %2$s, reported to the app at %3$s</string>
+    <string name="problem_start_future">The start is in the future.</string>
+    <string name="problem_end_before_start">The end has to be after the start.</string>
+    <string name="problem_end_future">The end is in the future.</string>
+    <string name="change_history">Changes</string>
+    <string name="change_none">none</string>
+    <string name="change_created">Shift recorded</string>
+    <string name="change_start">Start changed from %1$s to %2$s</string>
+    <string name="change_end">End changed from %1$s to %2$s</string>
+    <string name="change_workplace">Workplace changed from %1$s to %2$s</string>
+    <string name="change_notes">Notes changed</string>
+    <string name="change_reopened">Shift continued. It had ended at %1$s.</string>
+    <string name="change_confirmed">Times confirmed</string>
+
+    <!-- Settings -->
+    <string name="automatic_tracking">Automatic tracking</string>
+    <string name="automatic_tracking_text">Uses your location to notice when you arrive at and leave a workplace</string>
+    <string name="on_arrival">When I arrive</string>
+    <string name="arrival_automatic">Start by itself if I am scheduled, otherwise ask</string>
+    <string name="arrival_ask">Ask me whether to start</string>
+    <string name="on_departure">When I leave</string>
+    <string name="departure_automatic">End by itself after the grace period</string>
+    <string name="departure_ask">Ask me whether it ended</string>
+    <string name="grace_period">Grace period</string>
+    <string name="grace_period_text">How long you can step out before it counts as leaving</string>
+    <string name="minimum_stay">Minimum stay</string>
+    <string name="minimum_stay_text">Shorter visits, such as shopping, are ignored</string>
+    <string name="rounding">Round times</string>
+    <string name="rounding_text">Suggested starts and ends. The exact times are kept too.</string>
+    <string name="rounding_exact">Exact</string>
+    <string name="rounding_hour">Full hour</string>
+    <string name="no_grace">None</string>
+    <string name="permissions">Permissions</string>
+    <string name="location_permission">Location</string>
+    <string name="location_none">Not allowed. Automatic tracking and saving workplaces are unavailable.</string>
+    <string name="location_approximate">Only approximate. Automatic tracking needs your precise location.</string>
+    <string name="location_foreground">Only while the app is open. Automatic tracking needs it all the time.</string>
+    <string name="location_always">Precise and all the time</string>
+    <string name="notification_permission">Notifications</string>
+    <string name="your_data">Your data</string>
+    <string name="export_failed">The file could not be saved. Try another folder.</string>
+    <string name="erase_all">Delete all data</string>
+    <string name="erase_all_summary">Shifts, plans, workplaces, schedules, pay and settings</string>
+    <string name="erase_title">Delete all data?</string>
+    <string name="erase_text">This deletes every shift, planned shift, workplace, schedule, hourly rate and setting from this phone and stops automatic tracking and reminders. It cannot be undone. Files you exported are not affected.</string>
+    <string name="erase_confirm">Delete everything</string>
+    <string name="erased">All data was deleted</string>
+    <string name="about">About</string>
+    <string name="version">Version</string>
+    <string name="licences">Licences</string>
+    <string name="licences_text">Shift Tracker uses AndroidX and Jetpack Compose, Kotlin and its libraries, and Material Symbols, all under the Apache License 2.0, MapLibre Native under the BSD 2-Clause License, and Google Play services under the Android SDK licence. Maps show data from OpenStreetMap contributors in the OpenMapTiles format, delivered by OpenFreeMap. Headings and times are set in Barlow, whose licence follows.</string>
+
+    <!-- Tracking setup -->
+    <string name="setup_title">Set up tracking</string>
+    <string name="setup_intro">Your phone can notice when you arrive at and leave a workplace, and ask you to start or end your shift. It needs the following for that. Without it, you can still clock in and out by hand.</string>
+    <string name="setup_location">Precise location</string>
+    <string name="setup_location_text">Shift Tracker needs your location to tell whether you are at work. In the next dialog, choose “Precise” and “While using the app”.</string>
+    <string name="setup_location_settings">Android no longer shows its question. In the app’s settings, open Permissions, then Location, and allow the precise location.</string>
+    <string name="setup_background">Location in the background</string>
+    <string name="setup_background_text">Shift Tracker uses your location even when the app is closed or not in use, to notice when you arrive at and leave your workplaces. Your movements are neither recorded nor sent anywhere. On the next screen, choose “%1$s”.</string>
+    <string name="allow_all_the_time">Allow all the time</string>
+    <string name="setup_location_on">Location turned on</string>
+    <string name="setup_location_on_text">Location is turned off for the whole phone.</string>
+    <string name="setup_notifications">Notifications (optional)</string>
+    <string name="setup_notifications_text">Asks you to start and end your shift with one tap. Without them, the questions only appear on the Home screen.</string>
+    <string name="turn_on_tracking">Turn on automatic tracking</string>
+    <string name="setup_done_text">You can close the app. Your workplaces are watched in the background.</string>
+    <string name="play_services_missing">Not available on this phone</string>
+    <string name="accuracy_needed">Google Location Accuracy may be off</string>
+    <string name="accuracy_needed_text">Android needs it to notice when you arrive and leave. In the location settings, open Location services, then Location Accuracy, and turn it on. If it is already on, tap Try again. The app also keeps trying by itself.</string>
+    <string name="registration_failed">Android could not start watching</string>
+    <string name="registration_failed_text">Google Play services reported error %1$d. The app tries again by itself. Restarting the phone can help.</string>
+
+    <!-- How it works -->
+    <string name="how_it_works">How automatic tracking works</string>
+    <string name="info_how">What happens</string>
+    <string name="info_how_text">Android watches a circle around each workplace and tells Shift Tracker when you cross it. The app does not follow your position itself, which saves battery.\n\nYou may only be there to buy something. So nothing happens until you have stayed for the minimum time, 50 minutes unless you change it. Then you are asked whether to start a shift, with the nearest full hour to your arrival as the suggestion: 11:00 if you came at 10:50. You can also pick another time.\n\nStepping out for less than the grace period changes nothing. If you stay away longer, you are asked whether the shift ended, again with the nearest full hour or a time of your own.\n\nIf you miss the question and leave after a long stay, you are asked whether to add the whole visit. In Settings you can change the times, or let shifts start and end by themselves.</string>
+    <string name="info_late">Why times can be late</string>
+    <string name="info_late_text">Android usually reports a crossing within 2 to 3 minutes, and sometimes only after 6 minutes or more, especially when the phone has not moved for a while. The shift gets the time at which the crossing was detected, not the time of the report.</string>
+    <string name="info_fails">When it does not work</string>
+    <string name="info_fails_text">Arrivals and departures can be missed when\n• location is off or not allowed all the time\n• Wi-Fi is off, even if you never connect to it\n• there is no mobile or Wi-Fi reception\n• the phone is off or in a strict battery saving mode\n• the app was force stopped, until you open it again\n\nYou can always clock in and out by hand.</string>
+    <string name="info_estimates">Estimates and corrections</string>
+    <string name="info_estimates_text">Times from location events are marked as location-based estimates, also when they are rounded. You can correct any time. The exact event times stay visible in the shift.\n\nIf the app does not know when you left, it asks instead of guessing. If you never answer whether a shift ended and come back more than 4 hours later, it is saved with the suggested end and marked for you to check.</string>
+    <string name="info_privacy">What is stored</string>
+    <string name="info_privacy_text">Your workplaces with their coordinates, schedules, planned shifts, hourly rates, shifts, and a log of arrivals and departures that is kept for 60 days. The log contains no positions.\n\nAll of this stays on this phone unless you send or save an export. The app uses the internet only while you pick a workplace on the map. OpenFreeMap then receives the part of the map you look at. The search service Photon receives what you search for and roughly where the map is. If it finds nothing, your phone’s address service, usually Google’s, is asked. To open the map where you are, the app reads your position once and does not save it.\n\nThe app is left out of backups, so export your shifts before you change phones. You can delete everything in Settings.</string>
+
+    <!-- Tracking log -->
+    <string name="tracking_log">Tracking log</string>
+    <string name="tracking_log_summary">What was reported and what the app did</string>
+    <string name="log_text">Every arrival and departure Android reported in the last 60 days. No positions are stored.</string>
+    <string name="log_empty">Nothing reported yet</string>
+    <string name="log_empty_text">Arrivals and departures appear here once automatic tracking is on.</string>
+    <string name="log_arrived">Arrived at %1$s</string>
+    <string name="log_left">Left %1$s</string>
+    <string name="log_started">Started watching</string>
+    <string name="log_interrupted">Watching interrupted</string>
+    <string name="outcome_started">Started a shift</string>
+    <string name="outcome_suggested">Asked whether to start a shift</string>
+    <string name="outcome_waiting">Waiting to see whether you stay</string>
+    <string name="outcome_held">Another shift was still open, so the arrival was put on hold</string>
+    <string name="outcome_end_cancelled">Back within the grace period, so the shift went on</string>
+    <string name="outcome_reopened">Back in time but reported late, so the shift was continued</string>
+    <string name="outcome_grace">Started the grace period</string>
+    <string name="outcome_repeated">Ignored: already known</string>
+    <string name="outcome_out_of_order">Ignored: older than the last report</string>
+    <string name="outcome_already_on_shift">Ignored: the shift was already running</string>
+    <string name="outcome_already_recorded">Ignored: this time already belongs to a shift</string>
+    <string name="outcome_no_shift">Ignored: no shift was running</string>
+    <string name="outcome_other_workplace">Ignored: the running shift is at another workplace</string>
+    <string name="outcome_before_shift">Ignored: happened before the shift started</string>
+    <string name="outcome_not_seen">Ignored: you clocked in from somewhere else</string>
+    <string name="outcome_tracking_off">Ignored: automatic tracking was off</string>
+
+    <!-- Notifications -->
+    <string name="channel_updates">Shift starts and ends</string>
+    <string name="channel_updates_description">When a shift was started or ended automatically</string>
+    <string name="channel_questions">Questions about your shift</string>
+    <string name="channel_questions_description">When the app needs an answer, for example whether a shift ended</string>
+    <string name="channel_problems">Tracking problems</string>
+    <string name="channel_problems_description">When automatic tracking stops working</string>
+    <string name="notification_time_estimated">%1$s, estimated from your location</string>
+    <string name="notification_time_uncertain">%1$s. This time is uncertain, please check it.</string>
+    <string name="notification_started">Shift started at %1$s</string>
+    <string name="notification_ended">Shift ended at %1$s</string>
+    <string name="notification_ended_text">%1$s. Duration: %2$s</string>
+    <string name="notification_resumed">Shift at %1$s continues</string>
+    <string name="notification_resumed_text">You were back before the grace period ended. The report just came in late.</string>
+    <string name="notification_ask_end">Did your shift at %1$s end?</string>
+    <string name="notification_ask_end_text">You left at %1$s.</string>
+    <string name="notification_ask_end_unknown_text">Your phone is no longer there, but tracking was interrupted, so it is not known when you left.</string>
+    <string name="notification_still_working">Still working?</string>
+    <string name="notification_still_working_text">%1$s: this shift has been running since %2$s.</string>
+    <string name="notification_suggest">Start a shift at %1$s?</string>
+    <string name="notification_suggest_text">You have been there since %1$s.</string>
+    <string name="notification_suggest_no_schedule">You have been there since %1$s. Nothing is scheduled there right now.</string>
+    <string name="notification_suggest_recently_stopped">You arrived at %1$s, shortly after you stopped a shift there.</string>
+    <string name="notification_suggest_uncertain">You were found there at %1$s, but may have arrived earlier.</string>
+    <string name="notification_forgotten">Is your shift at %1$s still running?</string>
+    <string name="notification_forgotten_text">You arrived at %1$s, but the shift that started %2$s never ended. Set its end time to start a new one.</string>
+    <string name="notification_switch">Switch to %1$s?</string>
+    <string name="notification_switch_text">You arrived at %1$s. Your shift at %2$s is still running.</string>
+    <string name="notification_paused">Automatic tracking has stopped</string>
+    <string name="notification_paused_play_services">Google Play services is not available. Clock in and out by hand for now.</string>
+    <string name="notification_paused_permission">Shift Tracker may no longer use your location. Tap to fix this, or clock in and out by hand.</string>
+    <string name="notification_paused_precise">Shift Tracker only gets your approximate location. Tap to fix this, or clock in and out by hand.</string>
+    <string name="notification_paused_background">Shift Tracker may only use your location while it is open. Tap to fix this, or clock in and out by hand.</string>
+    <string name="notification_paused_location_off">Location is turned off. Tracking resumes by itself within about half an hour of turning it on, or when you open the app.</string>
+    <string name="notification_paused_failed">Android could not watch your workplaces. The app keeps trying. Clock in and out by hand for now.</string>
+    <string name="notification_action_failed">That did not work</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_end_at">End at %1$s</string>
+    <string name="action_set_end_time">Set end time</string>
+    <string name="action_still_working">Still working</string>
+    <string name="action_start_at">Start at %1$s</string>
+    <string name="action_not_now">Not now</string>
+    <string name="action_not_working">Not working</string>
+    <string name="action_custom_start">Custom start</string>
+    <string name="action_custom_end">Custom end</string>
+    <string name="action_custom_times">Custom times</string>
+    <string name="action_add_range">Add %1$s – %2$s</string>
+    <string name="action_start_shift">Start shift</string>
+    <string name="action_end_shift">End shift</string>
+    <string name="custom_start_title">When did you start at %1$s?</string>
+    <string name="custom_end_title">When did your shift end?</string>
+    <string name="stay_title">You are at %1$s</string>
+    <string name="stay_text_ask">Since %1$s. If you are still there at %2$s, you are asked whether to start a shift.</string>
+    <string name="stay_text_auto">Since %1$s. If you are still there at %2$s, your shift starts by itself.</string>
+    <string name="visit_title">Did you work at %1$s?</string>
+    <string name="visit_text">You were there from %1$s to %2$s, but no shift was recorded.</string>
+    <string name="visit_text_unknown_end">You were there from %1$s, but no shift was recorded. Tracking was interrupted, so it is not known when you left.</string>
+    <string name="visit_failed">This visit is no longer waiting for an answer. Check your history.</string>
+    <string name="answer_too_late">This question has already been settled</string>
+    <string name="action_switch">Switch</string>
+    <string name="action_keep_running">Keep current shift</string>
+    <string name="undo_start_failed">This shift is no longer running, so its start was not undone. You can delete it in the history.</string>
+    <string name="undo_end_failed">Another shift is already running, so this one stays ended. You can edit it in the history.</string>
+    <string name="confirm_end_failed">This shift is no longer waiting for an answer. Check it in the history.</string>
+    <string name="start_failed">Another shift is already running, or you have left again. No shift was started.</string>
+    <string name="switch_failed">The shifts would have overlapped, so nothing was changed. Clock out and in by hand.</string>
+
+    <!-- History table and reports -->
+    <string name="span_week">Week</string>
+    <string name="span_month">Month</string>
+    <string name="span_all">All</string>
+    <string name="earlier">Earlier</string>
+    <string name="later">Later</string>
+    <string name="no_shifts_in_period">No shifts in this period</string>
+    <string name="worked">Worked</string>
+    <string name="total">Total</string>
+    <string name="running_short">now</string>
+    <string name="unknown_short">\?</string>
+    <string name="report_title">Shift history</string>
+    <string name="report_created">Created on %1$s</string>
+    <string name="report_page">Page %1$d of %2$d</string>
+    <string name="report_day">Day</string>
+    <string name="report_date">Date</string>
+    <string name="report_hours">Hours</string>
+    <string name="report_shifts">Shifts</string>
+    <string name="report_weeks">Weeks</string>
+    <string name="report_week_from">From</string>
+    <string name="report_week_to">To</string>
+    <string name="report_with_unit">%1$s (%2$s)</string>
+    <string name="report_start_source">Start recorded</string>
+    <string name="report_end_source">End recorded</string>
+    <string name="report_to_check">To check</string>
+    <string name="report_estimate_note">≈ Estimated from the phone’s location.</string>
+    <string name="report_open_note">Shifts that are still running (…) or have no known end (\?) are not part of the totals.</string>
+
+    <!-- Pay -->
+    <string name="pay">Pay</string>
+    <string name="hourly_rate">Hourly rate</string>
+    <string name="hourly_rate_text">Used for all shifts, unless a workplace or a shift has its own</string>
+    <string name="not_set">Not set</string>
+    <string name="currency">Currency</string>
+    <string name="currency_with_code">%1$s (%2$s)</string>
+    <string name="rate_per_hour">%1$s per hour</string>
+    <string name="rate_invalid">Enter an amount such as 15 or 15.50, without a separator for thousands</string>
+    <string name="rate_usual">Empty: %1$s per hour, as usual</string>
+    <string name="rate_not_set">Empty: pay is not calculated</string>
+    <string name="rate_none">Leave empty if you do not want pay to be calculated</string>
+    <string name="keep_earlier_pay">Keep the pay of shifts already recorded</string>
+    <string name="pay_for_shift">Pay for this shift: %1$s</string>
+    <string name="pay_note">Pay is hours worked times hourly rate, before tax and without breaks or overtime.</string>
+    <string name="change_rate">Hourly rate changed</string>
+
+    <!-- Planned shifts and reminders -->
+    <string name="scheduled_now">Scheduled now</string>
+    <string name="next_shift">Next shift</string>
+    <string name="planned_shifts">Planned shifts</string>
+    <string name="planned_shift">Planned shift</string>
+    <string name="plan_shift">Plan a shift</string>
+    <string name="plan_shift_text">A single shift on any date, with a reminder if you like</string>
+    <string name="saved_as_plan">This shift is not over yet</string>
+    <string name="saved_as_plan_text">It is saved as a planned shift under Schedule. It moves to your history once it is recorded.</string>
+    <string name="problem_plan_too_long">A planned shift can last 24 hours at most.</string>
+    <string name="plan_over">This planned shift is over</string>
+    <string name="plan_over_text">Correct the times if needed. Saving adds it to your history.</string>
+    <string name="delete_plan_text">The planned shift and its reminder are removed.</string>
+    <string name="plan_question">Did you work this shift?</string>
+    <string name="plan_question_text">%1$s: %2$s. Nothing was recorded.</string>
+    <string name="plan_worked">Yes, add it</string>
+    <string name="plan_not_worked">No, remove it</string>
+    <string name="plan_reminder">Reminder: %1$s</string>
+    <string name="plan_alarm">Alarm: %1$s</string>
+    <string name="reminder">Reminder</string>
+    <string name="reminder_when">Remind me</string>
+    <string name="reminder_none">Never</string>
+    <string name="reminder_at_start">When the shift starts</string>
+    <string name="reminder_before">%1$s before</string>
+    <string name="reminder_custom">Other time…</string>
+    <string name="reminder_custom_title">How long before the shift?</string>
+    <string name="reminder_hours">Hours</string>
+    <string name="reminder_minutes">Minutes</string>
+    <string name="reminder_notification">Notification</string>
+    <string name="reminder_alarm">Alarm</string>
+    <string name="reminder_alarm_text">Rings at alarm volume for up to 5 minutes, or until you stop it.</string>
+    <string name="reminder_at">You will be reminded: %1$s</string>
+    <string name="reminder_passed">That time has passed, so there will be no reminder.</string>
+    <string name="reminder_needs_notifications">Reminders need notifications</string>
+    <string name="reminder_needs_notifications_text">Neither notifications nor alarms can reach you while notifications are off for Shift Tracker.</string>
+    <string name="reminder_may_be_late">Reminders may come late</string>
+    <string name="reminder_may_be_late_text">Android may delay them by some minutes. To be reminded on time, allow Shift Tracker to set alarms and reminders.</string>
+    <string name="reminder_title">Upcoming shift</string>
+    <string name="reminder_title_at">Upcoming shift at %1$s</string>
+    <string name="action_stop">Stop</string>
+    <string name="channel_reminders">Shift reminders</string>
+    <string name="channel_reminders_description">Before a planned shift, if you asked for a notification</string>
+    <string name="channel_alarms">Shift alarms</string>
+    <string name="channel_alarms_description">Rings before a planned shift, if you asked for an alarm</string>
+
+    <!-- Export and import -->
+    <string name="export_title">Export or send shifts</string>
+    <string name="export_summary">As PDF, Excel, CSV or JSON</string>
+    <string name="export_period">Period</string>
+    <string name="export_from">From</string>
+    <string name="export_to">To</string>
+    <string name="last_week">Last week</string>
+    <string name="this_month">This month</string>
+    <string name="last_month">Last month</string>
+    <plurals name="shift_count">
+        <item quantity="one">%d shift</item>
+        <item quantity="other">%d shifts</item>
+    </plurals>
+    <string name="export_format">File type</string>
+    <string name="format_pdf">PDF</string>
+    <string name="format_pdf_text">A table to read, print or hand in</string>
+    <string name="format_excel">Excel</string>
+    <string name="format_excel_text">Shifts, weekly totals and schedule, ready to calculate with</string>
+    <string name="format_csv">CSV</string>
+    <string name="format_csv_text">A plain table for other programs, with location event times</string>
+    <string name="format_json">JSON</string>
+    <string name="format_json_text">Everything, including every change</string>
+    <string name="export_send">Send to an app</string>
+    <string name="export_save">Save as a file</string>
+    <string name="export_privacy">The file contains your workplaces’ names, your times, notes and pay. It leaves this phone only if you send it.</string>
+    <string name="file_saved">File saved</string>
+    <string name="share_failed">The file could not be sent. Save it instead.</string>
+    <string name="schedule_and_pay">Schedule and pay file</string>
+    <string name="plan_send">Send schedule and pay</string>
+    <string name="plan_send_text">Workplaces with location, schedules, planned shifts and hourly rates</string>
+    <string name="plan_save">Save schedule and pay</string>
+    <string name="plan_save_text">The same as a file, to keep or to import on another phone</string>
+    <string name="plan_import">Import schedule and pay</string>
+    <string name="plan_import_text">From a file made by Shift Tracker</string>
+    <string name="import_title">Import this file?</string>
+    <string name="import_confirm">Import</string>
+    <string name="import_adds">This adds:\n%1$s</string>
+    <plurals name="import_workplaces">
+        <item quantity="one">%d workplace</item>
+        <item quantity="other">%d workplaces</item>
+    </plurals>
+    <plurals name="import_schedules">
+        <item quantity="one">%d weekly schedule</item>
+        <item quantity="other">%d weekly schedules</item>
+    </plurals>
+    <plurals name="import_planned">
+        <item quantity="one">%d planned shift</item>
+        <item quantity="other">%d planned shifts</item>
+    </plurals>
+    <string name="import_rates">The hourly rates and the currency, %1$s, are taken from the file. Shifts already recorded keep their hourly rate.</string>
+    <string name="import_keeps">Nothing on this phone is deleted.</string>
+    <string name="import_done">Imported</string>
+    <string name="import_nothing">Everything in this file is already on this phone</string>
+    <string name="import_invalid">This is not a schedule and pay file from Shift Tracker, or it is damaged</string>
+    <string name="import_unreadable">The file could not be read</string>
+
+    <!-- Map -->
+    <string name="map_pick">Pick on a map</string>
+    <string name="map_privacy">The map comes from OpenFreeMap and the search from Photon. They see the area you look at and what you search for.</string>
+    <string name="map_title">Pick workplace</string>
+    <string name="map_use">Use</string>
+    <string name="map_hint">Search, or tap a shop, cafe or any other spot on the map.</string>
+    <string name="map_picked_hint">Tap another spot to move the pin. The circle shows where you count as at work.</string>
+    <string name="map_picked_name">Selected: %1$s. The circle shows where you count as at work.</string>
+    <string name="map_search">Search for a shop or address</string>
+    <string name="map_search_failed">The search did not work. Check your internet connection.</string>
+    <string name="map_search_empty">Nothing found. Try adding the town.</string>
+    <string name="map_description">Map</string>
+    <string name="map_my_area">Show my area</string>
+    <string name="map_my_area_text">Shift Tracker reads your position to open the map where you are. It does not save it. The map service sees which area is shown.</string>
+    <string name="map_zoom_in">Zoom in</string>
+    <string name="map_zoom_out">Zoom out</string>
+    <string name="map_failed">The map could not be loaded</string>
+    <string name="map_failed_text">Check your internet connection. If you are at work, you can use your current location instead.</string>
+    <string name="map_credit" translatable="false">OpenFreeMap © OpenMapTiles © OpenStreetMap contributors</string>
+</resources>

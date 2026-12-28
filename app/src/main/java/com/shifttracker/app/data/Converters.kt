@@ -1,0 +1,54 @@
+package com.shifttracker.app.data
+
+import androidx.room3.ColumnTypeConverter
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+
+/**
+ * How java.time values are stored.
+ *
+ * Moments are UTC epoch milliseconds, so they stay correct through daylight-saving and time-zone
+ * changes. Schedule times are minutes after local midnight.
+ */
+class Converters {
+    @ColumnTypeConverter
+    fun instantToMillis(value: Instant?): Long? = value?.toEpochMilli()
+
+    @ColumnTypeConverter
+    fun millisToInstant(value: Long?): Instant? = value?.let(Instant::ofEpochMilli)
+
+    @ColumnTypeConverter
+    fun timeToMinutes(value: LocalTime): Int = value.toSecondOfDay() / SECONDS_PER_MINUTE
+
+    @ColumnTypeConverter
+    fun minutesToTime(value: Int): LocalTime =
+        LocalTime.ofSecondOfDay(value.toLong() * SECONDS_PER_MINUTE)
+
+    @ColumnTypeConverter
+    fun zoneToId(value: ZoneId): String = value.id
+
+    @ColumnTypeConverter
+    fun idToZone(value: String): ZoneId = ZoneId.of(value)
+
+    @ColumnTypeConverter
+    fun dateToEpochDay(value: LocalDate): Long = value.toEpochDay()
+
+    @ColumnTypeConverter
+    fun epochDayToDate(value: Long): LocalDate = LocalDate.ofEpochDay(value)
+
+    /** Monday is bit 0, Sunday is bit 6. */
+    @ColumnTypeConverter
+    fun daysToMask(value: Set<DayOfWeek>): Int =
+        value.fold(0) { mask, day -> mask or (1 shl day.ordinal) }
+
+    @ColumnTypeConverter
+    fun maskToDays(value: Int): Set<DayOfWeek> =
+        DayOfWeek.entries.filterTo(mutableSetOf()) { value and (1 shl it.ordinal) != 0 }
+
+    private companion object {
+        const val SECONDS_PER_MINUTE = 60
+    }
+}
