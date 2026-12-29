@@ -8,7 +8,9 @@ import android.graphics.pdf.PdfDocument
 import android.text.TextPaint
 import android.text.TextUtils
 import com.shifttracker.app.R
+import com.shifttracker.app.domain.ShiftHistory
 import com.shifttracker.app.format.Formats
+import com.shifttracker.app.model.DayOff
 import com.shifttracker.app.model.Shift
 import com.shifttracker.app.model.ShiftTime
 import com.shifttracker.app.model.TimeSource
@@ -100,7 +102,10 @@ class PdfExport(private val labels: ReportLabels, private val formats: Formats) 
                 drawText(range, MARGIN, top + 16f, strong)
                 drawTotals(columns, top + 16f, formats.clockDuration(week.worked), amount(week.pay, report))
             })
-            week.shifts.forEach { add(row(it, report, columns)) }
+            // Oldest first, and a day off before what was worked on it all the same.
+            val rows = week.daysOff.map { it.date to row(it, report, columns) } +
+                week.shifts.map { ShiftHistory.dayOf(it.shift) to row(it, report, columns) }
+            rows.sortedBy { (date, _) -> date }.forEach { (_, row) -> add(row) }
         }
         add(Block(TOTAL_HEIGHT) { top ->
             drawLine(MARGIN, top + 8f, RIGHT, top + 8f, Paint(line).apply { strokeWidth = 1.5f })
@@ -115,6 +120,22 @@ class PdfExport(private val labels: ReportLabels, private val formats: Formats) 
             if (report.showsPay) add(labels[R.string.pay_note])
         }
         notes.forEach { note -> add(Block(12f) { top -> drawText(note, MARGIN, top + 10f, small) }) }
+    }
+
+    private fun row(day: DayOff, report: Report, columns: List<Column>): Block {
+        val title = listOfNotNull(labels[dayOffLabel(day.kind)], day.workplaceName).joinToString(" · ")
+        val paid = if (day.paidMinutes == 0) labels[R.string.off_unpaid]
+        else labels.of(R.string.off_paid, formats.duration(day.paid))
+        return Block(ROW_HEIGHT + 11f) { top ->
+            drawLine(MARGIN, top, RIGHT, top, line)
+            val base = top + 13f
+            val cells = listOf(
+                formats.day(day.date, today = day.date), title, "", "", "",
+                amount(report.rates.payOf(day), report),
+            )
+            columns.zip(cells).forEach { (column, text) -> cell(column, text, base, body) }
+            drawText(paid, columns[1].left, base + 11f, small)
+        }
     }
 
     private fun row(exported: ExportedShift, report: Report, columns: List<Column>): Block {
@@ -178,7 +199,7 @@ class PdfExport(private val labels: ReportLabels, private val formats: Formats) 
     }
 
     private fun periodText(report: Report): String {
-        val days = report.shifts.map { it.shift.start.at.atZone(it.shift.zone).toLocalDate() }
+        val days = report.shifts.map { ShiftHistory.dayOf(it.shift) } + report.daysOff.map { it.date }
         val from = report.period.from ?: days.minOrNull()
         val to = report.period.to ?: days.maxOrNull()
         if (from == null || to == null) return labels[R.string.no_shifts]

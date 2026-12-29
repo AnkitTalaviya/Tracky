@@ -1,5 +1,6 @@
 package com.shifttracker.app.ui.home
 
+import com.shifttracker.app.model.DayOff
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.shifttracker.app.AppContainer
@@ -8,8 +9,6 @@ import com.shifttracker.app.domain.BackupInfo
 import com.shifttracker.app.domain.PayRates
 import com.shifttracker.app.domain.Plans
 import com.shifttracker.app.domain.ScheduleCalendar
-import com.shifttracker.app.domain.ShiftHistory
-import com.shifttracker.app.domain.WeekSection
 import com.shifttracker.app.model.PendingEnd
 import com.shifttracker.app.model.PlannedShift
 import com.shifttracker.app.model.Presence
@@ -52,6 +51,7 @@ data class HomeState(
     val rates: PayRates,
     /** Recent shifts; the screen adds them up for the current week. */
     val shifts: List<Shift>,
+    val daysOff: List<DayOff>,
     val isBackupDue: Boolean,
 ) {
     fun workplace(id: Long?): Workplace? = workplaces.firstOrNull { it.id == id }
@@ -81,6 +81,7 @@ class HomeViewModel(private val app: AppContainer) : ViewModel() {
         val rates: PayRates,
         val visits: List<UnansweredVisit>,
         val backup: BackupInfo,
+        val daysOff: List<DayOff>,
     )
 
     private val extras = combine(
@@ -88,6 +89,7 @@ class HomeViewModel(private val app: AppContainer) : ViewModel() {
         app.pay.rates,
         app.database.tracking().observeAskedVisits(),
         app.settings.backup,
+        app.daysOff.all,
         ::Extras,
     )
 
@@ -157,6 +159,7 @@ class HomeViewModel(private val app: AppContainer) : ViewModel() {
             unanswered = Plans.overview(extras.planned, records.shifts, now, zone).unanswered,
             rates = extras.rates,
             shifts = records.shifts,
+            daysOff = extras.daysOff,
             isBackupDue = extras.backup.isDue(records.shifts, now),
         )
     }
@@ -211,10 +214,3 @@ fun suggestWorkplace(
     ?: next?.takeIf { it.acceptsArrivalAt(now) }?.workplaceId
     ?: shifts.firstOrNull { it.workplaceId != null }?.workplaceId
     ?: workplaces.singleOrNull()?.id
-
-/** The week that contains [now], or null if nothing was worked in it. */
-fun HomeState.thisWeek(firstDayOfWeek: java.time.DayOfWeek, now: Instant): WeekSection? {
-    val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
-    return ShiftHistory.byWeek(shifts, firstDayOfWeek, now)
-        .firstOrNull { today in it.firstDay..it.lastDay }
-}

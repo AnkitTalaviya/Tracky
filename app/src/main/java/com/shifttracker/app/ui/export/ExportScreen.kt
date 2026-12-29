@@ -1,5 +1,7 @@
 package com.shifttracker.app.ui.export
 
+import com.shifttracker.app.ui.history.daysOffText
+import com.shifttracker.app.domain.PayPeriod
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
@@ -70,7 +72,7 @@ import java.io.IOException
 import java.time.LocalDate
 
 class ExportViewModel(private val app: AppContainer) : ViewModel() {
-    val state = combine(app.database.shifts().observeAll(), app.pay.rates, ::HistoryState)
+    val state = combine(app.database.shifts().observeAll(), app.pay.rates, app.daysOff.all, ::HistoryState)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** False if the file could not be written. */
@@ -127,7 +129,8 @@ fun ExportScreen(
 
     ColumnPage(stringResource(R.string.export_title), onBack = onClose, snackbar = snackbar) {
         val state = current ?: return@ColumnPage
-        val days = state.shifts.map(ShiftHistory::dayOf)
+        val daysOff = state.daysOff.filter { it.date <= LocalDate.now() }
+        val days = state.shifts.map(ShiftHistory::dayOf) + daysOff.map { it.date }
         val places = ShiftHistory.placesOf(state.shifts)
         val place = chosenPlace?.takeIf { key -> places.any { it.key == key } }
         val chosen = state.shifts.filter {
@@ -135,9 +138,15 @@ fun ExportScreen(
                 (place == null || ShiftHistory.placeKey(it) == place)
         }
 
+        val chosenOff = daysOff.filter {
+            it.date in period && (place == null || ShiftHistory.placeKey(it) == place)
+        }
+        // A CSV file lists shifts only.
+        val hasContent = chosen.isNotEmpty() || (chosenOff.isNotEmpty() && format != ExportFormat.CSV)
+
         PlainCard {
             Text(stringResource(R.string.export_period), style = MaterialTheme.typography.titleMedium)
-            QuickPeriods(period) {
+            QuickPeriods(period, state.rates.period) {
                 fromDay = it.from?.toEpochDay()
                 toDay = it.to?.toEpochDay()
             }
@@ -168,11 +177,14 @@ fun ExportScreen(
                 listOfNotNull(
                     pluralStringResource(R.plurals.shift_count, chosen.size, chosen.size),
                     formats.duration(ShiftHistory.total(chosen, now)),
-                    state.rates.total(chosen, now)?.takeIf { includesPay }
+                    state.rates.total(chosen, chosenOff, now)?.takeIf { includesPay }
                         ?.let { formats.money(it, state.rates.currency) },
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,
             )
+            daysOffText(chosenOff, state.rates, showsPay = false)?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium)
+            }
         }
         RowGroup(
             listOf(
@@ -193,7 +205,7 @@ fun ExportScreen(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp),
-            enabled = chosen.isNotEmpty(),
+            enabled = hasContent,
         ) {
             Icon(painterResource(R.drawable.ic_share), contentDescription = null)
             Spacer(Modifier.width(8.dp))
@@ -204,7 +216,7 @@ fun ExportScreen(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp),
-            enabled = chosen.isNotEmpty(),
+            enabled = hasContent,
         ) {
             Icon(painterResource(R.drawable.ic_download), contentDescription = null)
             Spacer(Modifier.width(8.dp))
@@ -221,14 +233,20 @@ fun ExportScreen(
 }
 
 @Composable
-private fun QuickPeriods(period: Period, onSelect: (Period) -> Unit) {
+private fun QuickPeriods(period: Period, payPeriod: PayPeriod, onSelect: (Period) -> Unit) {
     val firstDay = LocalFormats.current.firstDayOfWeek
     val today = LocalDate.now()
-    val choices = listOf(
+    val payPeriods = if (!payPeriod.isCustom) emptyList() else listOf(
+        R.string.this_pay_period to payPeriod.at(today),
+        R.string.last_pay_period to payPeriod.at(today, -1),
+    )
+    val choices = payPeriods + listOf(
         R.string.this_week to Period.week(today, firstDay),
         R.string.last_week to Period.week(today.minusWeeks(1), firstDay),
         R.string.this_month to Period.month(today),
         R.string.last_month to Period.month(today.withDayOfMonth(1).minusMonths(1)),
+        R.string.this_year to Period.year(today),
+        R.string.last_year to Period.year(today.withDayOfYear(1).minusYears(1)),
         R.string.span_all to Period.ALL,
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

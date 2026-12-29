@@ -75,6 +75,22 @@ class DriveBackupTest {
     }
 
     @Test
+    fun an_old_backup_is_not_replaced_before_it_was_restored() = runBlocking<Unit> {
+        addShift(0)
+        app.settings.setDriveFile(Uri.fromFile(file).toString())
+        app.driveBackup.save()
+        assertThat(app.driveBackup.holdsOtherShifts(Uri.fromFile(file))).isFalse()
+        // The same file, seen from a new phone.
+        app.eraser.eraseEverything()
+        addShift(5)
+        assertThat(app.driveBackup.holdsOtherShifts(Uri.fromFile(file))).isTrue()
+        app.planTransfer.import(app.planTransfer.preview(Uri.fromFile(file)).contents)
+        assertThat(app.driveBackup.holdsOtherShifts(Uri.fromFile(file))).isFalse()
+        file.writeText("")
+        assertThat(app.driveBackup.holdsOtherShifts(Uri.fromFile(file))).isFalse()
+    }
+
+    @Test
     fun only_google_drive_is_accepted() = runBlocking<Unit> {
         file.writeText("something else")
         assertThat(app.driveBackup.start(Uri.fromFile(file))).isEqualTo(DriveResult.NOT_DRIVE)

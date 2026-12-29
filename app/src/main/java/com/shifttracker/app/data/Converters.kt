@@ -1,6 +1,7 @@
 package com.shifttracker.app.data
 
 import androidx.room3.ColumnTypeConverter
+import com.shifttracker.app.domain.PayRules
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -47,6 +48,12 @@ class Converters {
     @ColumnTypeConverter
     fun textToDates(value: String): Set<LocalDate> = value.split(",").filter { it.isNotEmpty() }
         .mapTo(mutableSetOf()) { LocalDate.ofEpochDay(it.toLong()) }
+
+    @ColumnTypeConverter
+    fun rulesToText(value: PayRules?): String? = value?.toText()
+
+    @ColumnTypeConverter
+    fun textToRules(value: String?): PayRules? = value?.let(PayRules::parse)
 
     /** Monday is bit 0, Sunday is bit 6. */
     @ColumnTypeConverter

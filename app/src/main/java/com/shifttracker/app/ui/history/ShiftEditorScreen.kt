@@ -1,5 +1,6 @@
 package com.shifttracker.app.ui.history
 
+import com.shifttracker.app.export.extraReasonLabel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -56,6 +57,7 @@ import com.shifttracker.app.model.Shift
 import com.shifttracker.app.model.ShiftChange
 import com.shifttracker.app.model.ShiftTime
 import com.shifttracker.app.ui.common.CardAction
+import com.shifttracker.app.plans.PlanFile
 import com.shifttracker.app.ui.common.Clash
 import com.shifttracker.app.ui.common.ClashDialog
 import com.shifttracker.app.ui.common.ColumnPage
@@ -255,7 +257,7 @@ class ShiftEditorViewModel(private val app: AppContainer) : ViewModel() {
 
     /** @param replaces the weekly shift and the day that will not count any more. */
     suspend fun clashOfPlan(planned: PlannedShift, replaces: Pair<Long, LocalDate>?): Clash? {
-        val schedules = app.database.schedules().all().map {
+        val schedules = app.database.weeklyShifts().map {
             if (it.id == replaces?.first) it.copy(skippedDates = it.skippedDates + replaces.second) else it
         }
         val zone = ZoneId.systemDefault()
@@ -626,7 +628,7 @@ fun ShiftEditorScreen(
 
         if (!form.repeats) OutlinedTextField(
             value = form.notes,
-            onValueChange = { edited = form.copy(notes = it) },
+            onValueChange = { edited = form.copy(notes = it.take(PlanFile.LONGEST_NOTE)) },
             label = { Text(stringResource(R.string.notes)) },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             minLines = 2,
@@ -748,6 +750,8 @@ private fun PayCard(
     val kept = shift?.hourlyRate
         ?.takeIf { form.workplaceId == shift.workplaceId && !form.useCurrentRate }
     val rate = kept ?: usual
+    val keptRules = shift?.payRules?.takeIf { !form.useCurrentRate }
+    val rules = keptRules ?: rates.rules
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     PlainCard {
         Text(stringResource(R.string.pay), style = MaterialTheme.typography.titleMedium)
@@ -760,6 +764,10 @@ private fun PayCard(
         if (kept != null && usual != null && kept != usual) {
             TextButton({ onChange(form.copy(useCurrentRate = true)) }) {
                 Text(stringResource(R.string.use_current_rate, formats.money(usual, currency)))
+            }
+        } else if (rate != null && keptRules != null && keptRules != rates.rules) {
+            TextButton({ onChange(form.copy(useCurrentRate = true)) }) {
+                Text(stringResource(R.string.use_current_rules))
             }
         }
 
@@ -828,25 +836,43 @@ private fun PayCard(
 
             ExtraKind.AMOUNT -> value?.let { Money.rounded(it, currency) }
         }
-        if (base != null && extra != null) {
+        val automatic = rate?.let {
+            rates.automaticExtras(rules, it, form.start, form.end, form.worked, form.zone)
+        }.orEmpty()
+        val allExtra = automatic.sumOf { it.amount } + (extra ?: 0)
+        val hasExtra = automatic.isNotEmpty() || extra != null
+        if (base != null && hasExtra) {
             AmountLine(
                 stringResource(R.string.hours_times_rate, formats.duration(form.worked)),
                 formats.money(base, currency),
             )
-            AmountLine(stringResource(R.string.extra_pay), "+" + formats.money(extra, currency))
+            automatic.forEach {
+                AmountLine(
+                    stringResource(
+                        R.string.auto_extra_line,
+                        stringResource(extraReasonLabel(it.reason)),
+                        formats.duration(it.time),
+                        formats.percent(it.percent),
+                    ),
+                    "+" + formats.money(it.amount, currency),
+                )
+            }
+            extra?.let {
+                AmountLine(stringResource(R.string.extra_pay), "+" + formats.money(it, currency))
+            }
         }
         if (base != null || extra != null) {
             AmountLine(
                 stringResource(R.string.total),
-                formats.money((base ?: 0) + (extra ?: 0), currency),
+                formats.money((base ?: 0) + allExtra, currency),
                 isTotal = true,
             )
         }
-        if (rate != null && base != null && extra != null) {
-            val perHour = if (form.extraKind == ExtraKind.PERCENT && value != null) {
+        if (rate != null && base != null && hasExtra) {
+            val perHour = if (automatic.isEmpty() && form.extraKind == ExtraKind.PERCENT && value != null) {
                 rate + Money.percentOf(rate, value, currency)
             } else {
-                Money.perHour(base + extra, form.worked, currency)
+                Money.perHour(base + allExtra, form.worked, currency)
             }
             perHour?.let { PerHourLine(it, currency) }
         }

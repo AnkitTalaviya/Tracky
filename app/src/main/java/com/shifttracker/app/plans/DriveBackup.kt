@@ -28,7 +28,14 @@ import java.util.concurrent.TimeUnit
 /** The file in Google Drive that is kept up to date. */
 data class DriveFile(val uri: String, val hasFailed: Boolean)
 
-enum class DriveResult { SAVED, NOT_DRIVE, FAILED }
+enum class DriveResult {
+    SAVED,
+    NOT_DRIVE,
+
+    /** The file is a backup of shifts that this phone does not have. It was left as it is. */
+    HAS_OTHER_SHIFTS,
+    FAILED,
+}
 
 /**
  * Keeps one backup file in the user's Google Drive up to date.
@@ -56,10 +63,23 @@ class DriveBackup(
         } catch (_: SecurityException) {
             return DriveResult.FAILED
         }
+        if (holdsOtherShifts(file)) {
+            resolver.releasePersistableUriPermission(file, ACCESS)
+            return DriveResult.HAS_OTHER_SHIFTS
+        }
         settings.setDriveFile(file.toString())
         if (save()) return DriveResult.SAVED
         stop()
         return DriveResult.FAILED
+    }
+
+    /** On a new phone, replacing the old backup before restoring it would lose everything in it. */
+    internal suspend fun holdsOtherShifts(file: Uri): Boolean = try {
+        transfer.preview(file).run { newShifts + newDaysOff > 0 }
+    } catch (_: PlanFileException) {
+        false
+    } catch (_: IOException) {
+        false
     }
 
     /** The file stays in Drive. */
@@ -95,7 +115,9 @@ class DriveBackup(
             val now = Instant.now()
             val contents = transfer.contents(withShifts = true)
             // An app without any data must never replace a good backup.
-            if (contents.workplaces.isEmpty() && contents.shifts.isNullOrEmpty()) return@withLock true
+            if (contents.workplaces.isEmpty() && contents.shifts.isNullOrEmpty() &&
+                contents.daysOff.isEmpty()
+            ) return@withLock true
             val fingerprint = fingerprint(contents)
             if (fingerprint == settings.driveFingerprint()) return@withLock true
             if (!write(file.uri.toUri(), PlanFile.write(contents, now))) {

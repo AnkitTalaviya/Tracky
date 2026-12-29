@@ -159,4 +159,94 @@ class SharedCalendarTest {
         app.shared.start(calendar.copy(id = 999_999), "Sam")
         assertThat(app.shared.view.first { it.isOn }.isPaused).isTrue()
     }
+
+    @Test
+    fun a_very_full_schedule_is_shared_completely() = runBlocking<Unit> {
+        val place = app.workplaces.save(Workplace(name = "Cafe", latitude = 1.0, longitude = 1.0), null)
+        // More than Android takes in one go.
+        repeat(8) {
+            app.workplaces.saveSchedule(
+                Schedule(
+                    workplaceId = place, days = DayOfWeek.entries.toSet(),
+                    startTime = LocalTime.of(it * 2, 0), endTime = LocalTime.of(it * 2 + 1, 0),
+                ),
+            )
+        }
+        app.shared.start(calendar, "Me")
+        app.shared.push()
+        assertThat(titles().size).isAtLeast(8 * 13 * 7)
+        app.shared.stop()
+        assertThat(titles()).isEmpty()
+    }
+
+    private fun addPrivateEvent() {
+        val start = tomorrow.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        resolver.insert(
+            Events.CONTENT_URI,
+            ContentValues().apply {
+                put(Events.CALENDAR_ID, calendar.id)
+                put(Events.TITLE, "Dentist")
+                put(Events.DTSTART, start)
+                put(Events.DTEND, start + 3_600_000)
+                put(Events.EVENT_TIMEZONE, ZoneId.systemDefault().id)
+            },
+        )
+    }
+
+    @Test
+    fun my_own_calendar_shows_my_shifts_and_keeps_everything_else() = runBlocking<Unit> {
+        addPrivateEvent()
+        val cafe = app.workplaces.save(Workplace(name = "Cafe", latitude = 1.0, longitude = 1.0), null)
+        val id = app.plans.save(plan().copy(workplaceId = cafe, notes = "secret note"))
+        app.plans.save(plan(day = tomorrow.plusDays(1)))
+        app.shared.startOwn(calendar)
+        app.shared.push()
+        assertThat(titles()).containsExactly("Cafe", "Dentist", "Shift")
+        assertThat(app.shared.isOwnPaused.first()).isFalse()
+
+        app.plans.save(plan(id).copy(workplaceId = cafe, date = tomorrow.plusDays(3)))
+        app.shared.push()
+        assertThat(titles()).containsExactly("Dentist", "Shift", "Cafe").inOrder()
+
+        // What the user moved or deleted in the calendar is put back.
+        resolver.delete(Events.CONTENT_URI, "${Events.TITLE} = 'Cafe' AND ${Events.CALENDAR_ID} = ${calendar.id}", null)
+        app.shared.push()
+        assertThat(titles()).contains("Cafe")
+
+        app.shared.stopOwn()
+        assertThat(titles()).containsExactly("Dentist")
+        assertThat(app.settings.ownCalendar.first()).isNull()
+    }
+
+    @Test
+    fun a_new_phone_goes_on_with_the_events_of_the_old_one() = runBlocking<Unit> {
+        app.plans.save(plan())
+        app.shared.startOwn(calendar)
+        // The old phone is gone and never took its events out.
+        app.settings.setOwnCalendar(null)
+        app.shared.startOwn(calendar)
+        assertThat(titles()).containsExactly("Shift")
+    }
+
+    @Test
+    fun my_own_and_the_shared_events_never_touch_each_other() = runBlocking<Unit> {
+        // Both in one calendar is the worst case. The app does not offer it.
+        app.plans.save(plan())
+        app.shared.start(calendar, "Sam")
+        app.shared.startOwn(calendar)
+        assertThat(titles()).containsExactly("Sam", "Shift")
+        app.shared.stopOwn()
+        assertThat(titles()).containsExactly("Sam")
+        app.shared.startOwn(calendar)
+        app.shared.stop()
+        assertThat(titles()).containsExactly("Shift")
+        app.eraser.eraseEverything()
+        assertThat(titles()).isEmpty()
+    }
+
+    @Test
+    fun a_missing_own_calendar_is_reported() = runBlocking<Unit> {
+        app.shared.startOwn(calendar.copy(id = 999_999))
+        assertThat(app.shared.isOwnPaused.first()).isTrue()
+    }
 }

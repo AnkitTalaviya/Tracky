@@ -6,6 +6,8 @@ import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
 import androidx.room3.Update
 import androidx.room3.Upsert
+import com.shifttracker.app.domain.PayRules
+import com.shifttracker.app.model.DayOff
 import com.shifttracker.app.model.PendingEnd
 import com.shifttracker.app.model.PlannedShift
 import com.shifttracker.app.model.Schedule
@@ -18,6 +20,7 @@ import com.shifttracker.app.model.Workplace
 import com.shifttracker.app.model.WorkplaceMonitoring
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
+import java.time.LocalDate
 
 @Dao
 interface WorkplaceDao {
@@ -110,6 +113,9 @@ interface ShiftDao {
     )
     suspend fun keepStandardRate(rate: Long)
 
+    @Query("UPDATE shifts SET payRules = :rules WHERE payRules IS NULL AND activeSlot IS NULL")
+    suspend fun keepRules(rules: PayRules)
+
     @Insert
     suspend fun insertChanges(changes: List<ShiftChange>)
 
@@ -145,6 +151,41 @@ interface PlannedShiftDao {
 
     @Query("DELETE FROM planned_shifts WHERE id = :id")
     suspend fun delete(id: Long)
+}
+
+@Dao
+interface DayOffDao {
+    @Query("SELECT * FROM days_off ORDER BY date DESC")
+    fun observeAll(): Flow<List<DayOff>>
+
+    @Query("SELECT * FROM days_off ORDER BY date DESC")
+    suspend fun all(): List<DayOff>
+
+    @Query("SELECT * FROM days_off WHERE id = :id")
+    suspend fun get(id: Long): DayOff?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(days: List<DayOff>)
+
+    @Query("DELETE FROM days_off WHERE id IN (:ids)")
+    suspend fun delete(ids: List<Long>)
+
+    @Query("UPDATE days_off SET workplaceName = :name WHERE workplaceId = :workplaceId")
+    suspend fun renameWorkplace(workplaceId: Long, name: String)
+
+    // As for shifts: a new rate does not change what earlier days were paid.
+    @Query(
+        "UPDATE days_off SET hourlyRate = :rate WHERE workplaceId = :workplaceId " +
+            "AND hourlyRate IS NULL AND date <= :today",
+    )
+    suspend fun keepRateAtWorkplace(workplaceId: Long, rate: Long, today: LocalDate)
+
+    @Query(
+        "UPDATE days_off SET hourlyRate = :rate WHERE hourlyRate IS NULL AND date <= :today " +
+            "AND (workplaceId IS NULL OR workplaceId IN " +
+            "(SELECT id FROM workplaces WHERE hourlyRate IS NULL))",
+    )
+    suspend fun keepStandardRate(rate: Long, today: LocalDate)
 }
 
 @Dao

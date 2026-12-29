@@ -42,6 +42,7 @@ import androidx.lifecycle.viewModelScope
 import com.shifttracker.app.AppContainer
 import com.shifttracker.app.R
 import com.shifttracker.app.model.Workplace
+import com.shifttracker.app.plans.PlanFile
 import com.shifttracker.app.tracking.FoundPlace
 import com.shifttracker.app.tracking.LocationFix
 import com.shifttracker.app.ui.common.CardAction
@@ -239,7 +240,7 @@ fun WorkplaceEditorScreen(
         if (form == null) return@ColumnPage
         OutlinedTextField(
             value = form.name,
-            onValueChange = { edited = form.copy(name = it) },
+            onValueChange = { edited = form.copy(name = it.take(PlanFile.LONGEST_NAME)) },
             label = { Text(stringResource(R.string.workplace_name)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),

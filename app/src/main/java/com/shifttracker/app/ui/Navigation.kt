@@ -57,6 +57,13 @@ sealed interface Screen : NavKey {
         val replaces: Long? = null,
     ) : Screen
 
+    /** Without an [id], a new day off that begins on [day], counted from 1970. */
+    @Serializable
+    data class DayOffEditor(val id: Long? = null, val day: Long? = null) : Screen
+
+    @Serializable
+    data object ExtraPay : Screen
+
     @Serializable
     data object ShareSchedule : Screen
 

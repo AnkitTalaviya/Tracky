@@ -1,5 +1,8 @@
 package com.shifttracker.app.ui.history
 
+import com.shifttracker.app.ui.schedule.paidText
+import com.shifttracker.app.export.dayOffLabel
+import com.shifttracker.app.model.DayOff
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -153,9 +156,55 @@ fun PlaceTableRow(
     }
 }
 
+@Composable
+fun PlaceTableOffRow(
+    day: DayOff,
+    rates: PayRates,
+    showsPay: Boolean,
+    isShaded: Boolean,
+    isLast: Boolean,
+    onClick: () -> Unit,
+) {
+    val formats = LocalFormats.current
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        onClick,
+        Modifier
+            .widthIn(max = MaxContentWidth)
+            .fillMaxWidth(),
+        shape = if (isLast) RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
+        else RectangleShape,
+        color = if (isShaded) scheme.surfaceContainerHigh else scheme.cardContainer,
+    ) {
+        Columns(
+            date = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(formats.day(day.date), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        stringResource(dayOffLabel(day.kind)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.tertiary,
+                    )
+                    Text(
+                        paidText(day),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+            },
+            // Nothing was worked, so the column adds up to the total below.
+            hours = "–",
+            spokenHours = paidText(day),
+            pay = if (!showsPay) null
+            else rates.payOf(day)?.let { formats.money(it, rates.currency) } ?: "–",
+            style = MaterialTheme.typography.bodyLarge,
+        )
+    }
+}
+
 /** Stays in place below the scrolling rows. */
 @Composable
-fun PlaceTableTotal(shifts: List<Shift>, rates: PayRates, now: Instant) {
+fun PlaceTableTotal(shifts: List<Shift>, daysOff: List<DayOff>, rates: PayRates, now: Instant) {
     val formats = LocalFormats.current
     val worked = ShiftHistory.total(shifts, now)
     val extra = rates.totalExtra(shifts, now)
@@ -187,11 +236,18 @@ fun PlaceTableTotal(shifts: List<Shift>, rates: PayRates, now: Instant) {
                                 color = MaterialTheme.colorScheme.primary,
                             )
                         }
+                        if (daysOff.isNotEmpty()) {
+                            Text(
+                                pluralStringResource(R.plurals.days_off_count, daysOff.size, daysOff.size),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.tertiary,
+                            )
+                        }
                     }
                 },
                 hours = formats.duration(worked),
                 spokenHours = formats.spokenDuration(worked),
-                pay = rates.total(shifts, now)?.let { formats.money(it, rates.currency) },
+                pay = rates.total(shifts, daysOff, now)?.let { formats.money(it, rates.currency) },
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.widthIn(max = MaxContentWidth),
             )

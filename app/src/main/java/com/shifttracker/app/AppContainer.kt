@@ -5,6 +5,7 @@ import com.shifttracker.app.data.AppDatabase
 import com.shifttracker.app.data.SettingsStore
 import com.shifttracker.app.export.ShiftExporter
 import com.shifttracker.app.notifications.AppNotifications
+import com.shifttracker.app.pay.DayOffRepository
 import com.shifttracker.app.pay.PayRepository
 import com.shifttracker.app.plans.AndroidReminderAlarm
 import com.shifttracker.app.plans.DriveBackup
@@ -84,6 +85,8 @@ class AppContainer(context: Context) {
     val reminderAlarm = AndroidReminderAlarm(context)
 
     val plans: PlanRepository by lazy { PlanRepository(database, reminderAlarm, notifications) }
+
+    val daysOff: DayOffRepository by lazy { DayOffRepository(database, plans) }
 
     val planTransfer: PlanTransfer by lazy {
         PlanTransfer(database, settings, pay, context.contentResolver, afterImport = {

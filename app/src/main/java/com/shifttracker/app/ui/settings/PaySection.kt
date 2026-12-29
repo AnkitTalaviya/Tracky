@@ -1,5 +1,9 @@
 package com.shifttracker.app.ui.settings
 
+import com.shifttracker.app.export.extraReasonLabel
+import com.shifttracker.app.domain.ExtraReason
+import com.shifttracker.app.domain.PayPeriod
+import com.shifttracker.app.domain.PayRules
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -82,6 +86,14 @@ class PayViewModel(private val app: AppContainer) : ViewModel() {
         app.scope.launch { app.pay.setStandardRate(rate, keepEarlierPay) }
     }
 
+    fun setRules(rules: PayRules, keepEarlierPay: Boolean) {
+        app.scope.launch { app.pay.setRules(rules, keepEarlierPay) }
+    }
+
+    fun setPeriod(period: PayPeriod) {
+        app.scope.launch { app.pay.setPeriod(period) }
+    }
+
     fun setCurrency(currency: Currency) {
         app.scope.launch { app.pay.setCurrency(currency) }
     }
@@ -101,7 +113,7 @@ private val CURRENCIES = listOf(
     "SEK", "SGD", "THB", "TRY", "TWD", "TZS", "UAH", "USD", "VND", "ZAR",
 )
 
-private enum class PayDialog { RATE, CURRENCY }
+private enum class PayDialog { RATE, CURRENCY, PERIOD }
 
 /** Hourly rate and currency, and moving them to another phone together with the schedule. */
 @Composable
@@ -141,6 +153,16 @@ fun PaySection(
             )
         } + listOf(
             GroupRow(
+                title = stringResource(R.string.auto_extra),
+                detail = rulesText(rates.rules),
+                onClick = { open(Screen.ExtraPay) },
+            ),
+            GroupRow(
+                title = stringResource(R.string.pay_period),
+                detail = payPeriodText(rates.period.kind),
+                onClick = { dialog = PayDialog.PERIOD },
+            ),
+            GroupRow(
                 title = stringResource(R.string.currency),
                 detail = formats.currencyName(rates.currency),
                 onClick = { dialog = PayDialog.CURRENCY },
@@ -176,6 +198,7 @@ fun PaySection(
 
     when (dialog) {
         null -> Unit
+        PayDialog.PERIOD -> PayPeriodDialog(rates.period, viewModel::setPeriod) { dialog = null }
         PayDialog.RATE -> RateDialog(rates, viewModel::setRate) { dialog = null }
         PayDialog.CURRENCY -> ChoiceDialog(
             title = stringResource(R.string.currency),
@@ -189,6 +212,15 @@ fun PaySection(
             onDismiss = { dialog = null },
         )
     }
+}
+
+/** "Night work +25%, Sunday work +50%" */
+@Composable
+private fun rulesText(rules: PayRules): String {
+    val formats = LocalFormats.current
+    return ExtraReason.entries.mapNotNull { reason ->
+        rules.percentOf(reason)?.let { stringResource(extraReasonLabel(reason)) + " +" + formats.percent(it) }
+    }.joinToString().ifEmpty { stringResource(R.string.auto_extra_off) }
 }
 
 /** A switch. Turning it on asks once where in Google Drive the file should be. */
@@ -205,6 +237,7 @@ private fun driveRow(viewModel: PayViewModel, snackbar: SnackbarHostState): Grou
             val message = when (viewModel.startDrive(chosen)) {
                 DriveResult.SAVED -> R.string.drive_started
                 DriveResult.NOT_DRIVE -> R.string.drive_wrong_place
+                DriveResult.HAS_OTHER_SHIFTS -> R.string.drive_other_shifts
                 DriveResult.FAILED -> R.string.drive_not_started
             }
             snackbar.showSnackbar(resources.getString(message))
@@ -350,6 +383,8 @@ private fun describe(preview: ImportPreview): String {
             ?.let { pluralStringResource(R.plurals.import_schedules, it, it) },
         preview.newPlanned.takeIf { it > 0 }
             ?.let { pluralStringResource(R.plurals.import_planned, it, it) },
+        preview.newDaysOff.takeIf { it > 0 }
+            ?.let { pluralStringResource(R.plurals.days_off_count, it, it) },
     )
     return listOfNotNull(
         if (additions.isEmpty()) {

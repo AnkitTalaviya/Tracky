@@ -19,9 +19,11 @@ import java.util.Currency
 import java.util.Locale
 
 /** Shows times, dates and durations the way this phone is set up: language, region, 12 or 24 hours. */
-class Formats(private val resources: Resources, private val is24Hour: Boolean) {
-
-    private val locale: Locale = resources.configuration.locales[0]
+class Formats(
+    private val resources: Resources,
+    private val is24Hour: Boolean,
+    private val locale: Locale,
+) {
     private val timePattern = pattern(if (is24Hour) "Hm" else "hm")
     private val hourPattern = if (is24Hour) timePattern else pattern("h")
     private val preciseTimePattern = pattern(if (is24Hour) "Hms" else "hms")
@@ -148,7 +150,8 @@ class Formats(private val resources: Resources, private val is24Hour: Boolean) {
     fun parsePercent(text: String): Long? = Money.parsePercent(text, locale)
 
     /** "12.5%" */
-    fun percent(percent: Long): String = Money.editable(percent, locale) + "%"
+    fun percent(percent: Long): String =
+        resources.getString(R.string.percent_value, Money.editable(percent, locale))
 
     fun editableRate(rate: Long): String = Money.editable(rate, locale)
 
@@ -179,6 +182,18 @@ class Formats(private val resources: Resources, private val is24Hour: Boolean) {
         private const val DAYS_PER_WEEK = 7
         private const val MINUTES_PER_HOUR = 60
 
-        fun of(context: Context) = Formats(context.resources, DateFormat.is24HourFormat(context))
+        fun of(context: Context): Formats {
+            val locale = context.resources.configuration.locales[0]
+            return Formats(
+                context.resources,
+                DateFormat.is24HourFormat(context),
+                // Android's own settings can set a language without a region.
+                if (locale.country.isEmpty()) {
+                    AppLanguage.inRegion(locale.language, AppLanguage.phoneLocale(context))
+                } else {
+                    locale
+                },
+            )
+        }
     }
 }

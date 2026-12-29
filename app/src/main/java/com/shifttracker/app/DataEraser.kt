@@ -25,6 +25,7 @@ class DataEraser(
         settings.setAutomaticTracking(false)
         trackingSync.sync(SyncReason.SETTINGS_CHANGED)
         shared.stop()
+        shared.stopOwn()
         // Before anything is deleted, so the file in Google Drive keeps what was there.
         driveBackup.stop()
         engine.eraseAll()

@@ -13,7 +13,7 @@ import java.time.ZoneId
 class ExcelExport(private val labels: ReportLabels, private val formats: Formats) {
 
     fun write(report: Report, out: OutputStream) = Xlsx.write(
-        listOf(shifts(report), weeks(report), schedule(report)),
+        listOfNotNull(shifts(report), daysOff(report), weeks(report), schedule(report)),
         Money.digits(report.rates.currency),
         out,
     )
@@ -65,7 +65,7 @@ class ExcelExport(private val labels: ReportLabels, private val formats: Formats
             Cell.Hours(report.worked, bold = true, sumOf = "F2:F$last"),
             Cell.Empty,
             Cell.Empty,
-            report.pay?.let { Cell.Amount(Money.toDecimal(it), bold = true, sumOf = "I2:I$last") }
+            report.shiftPay?.let { Cell.Amount(Money.toDecimal(it), bold = true, sumOf = "I2:I$last") }
                 ?: Cell.Empty,
         )
         return Sheet(
@@ -75,6 +75,32 @@ class ExcelExport(private val labels: ReportLabels, private val formats: Formats
         ).withoutPay(report, 6..8)
     }
 
+    /** Null if there are none, because most people never look for this sheet. */
+    private fun daysOff(report: Report): Sheet? {
+        if (report.daysOff.isEmpty()) return null
+        val code = report.rates.currency.currencyCode
+        val header = headings(
+            labels[R.string.report_date],
+            labels[R.string.days_off],
+            labels[R.string.workplace],
+            labels[R.string.off_paid_hours],
+            labels.withUnit(R.string.hourly_rate, code),
+            labels.withUnit(R.string.pay, code),
+        )
+        val rows = report.daysOff.sortedBy { it.date }.map { day ->
+            listOf(
+                Cell.Date(day.date),
+                Cell.Text(labels[dayOffLabel(day.kind)]),
+                Cell.Text(day.workplaceName.orEmpty()),
+                Cell.Hours(day.paid),
+                report.rates.rateOf(day)?.let { Cell.Amount(Money.toDecimal(it)) } ?: Cell.Empty,
+                report.rates.payOf(day)?.let { Cell.Amount(Money.toDecimal(it)) } ?: Cell.Empty,
+            )
+        }
+        return Sheet(labels[R.string.days_off], listOf(12, 18, 22, 16, 18, 16), listOf(header) + rows)
+            .withoutPay(report, 4..5)
+    }
+
     private fun weeks(report: Report): Sheet {
         val header = headings(
             labels[R.string.report_week_from],
@@ -82,6 +108,7 @@ class ExcelExport(private val labels: ReportLabels, private val formats: Formats
             labels[R.string.report_shifts],
             labels[R.string.report_hours],
             labels.withUnit(R.string.pay, report.rates.currency.currencyCode),
+            labels.withUnit(R.string.days_off, report.rates.currency.currencyCode),
         )
         val rows = report.weeks.map { week ->
             listOf(
@@ -89,11 +116,12 @@ class ExcelExport(private val labels: ReportLabels, private val formats: Formats
                 Cell.Date(week.firstDay.plusDays(6)),
                 Cell.Count(week.shifts.size),
                 Cell.Hours(week.worked),
-                week.pay?.let { Cell.Amount(Money.toDecimal(it)) } ?: Cell.Empty,
+                week.shiftPay?.let { Cell.Amount(Money.toDecimal(it)) } ?: Cell.Empty,
+                week.daysOffPay?.let { Cell.Amount(Money.toDecimal(it)) } ?: Cell.Empty,
             )
         }
-        return Sheet(labels[R.string.report_weeks], listOf(12, 12, 9, 9, 16), listOf(header) + rows)
-            .withoutPay(report, 4..4)
+        return Sheet(labels[R.string.report_weeks], listOf(12, 12, 9, 9, 16, 16), listOf(header) + rows)
+            .withoutPay(report, 4..5)
     }
 
     private fun schedule(report: Report): Sheet {

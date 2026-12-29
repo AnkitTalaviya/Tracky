@@ -142,9 +142,14 @@ object ScheduleCalendar {
         zone: ZoneId,
         planned: List<PlannedShift> = emptyList(),
     ): Occurrence? {
-        val today = now.atZone(zone).toLocalDate()
-        return occurrences(schedules, today.minusDays(1), today.plusDays(8), zone)
-            .plus(planned.map { occurrence(it, zone) })
+        val yesterday = now.atZone(zone).toLocalDate().minusDays(1)
+        val weekly = schedules.mapNotNull { schedule ->
+            // It may begin only next month, or pause for a long holiday.
+            val from = maxOf(yesterday, schedule.firstDate ?: yesterday)
+            val to = minOf(from.plusYears(1), schedule.lastDate ?: LocalDate.MAX)
+            occurrences(listOf(schedule), from, to, zone).firstOrNull { it.end > now }
+        }
+        return weekly.plus(planned.map { occurrence(it, zone) })
             .filter { it.end > now }
             .minByOrNull { it.start }
     }

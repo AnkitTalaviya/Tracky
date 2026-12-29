@@ -1,5 +1,19 @@
 package com.shifttracker.app.ui.history
 
+import java.time.Duration
+import com.shifttracker.app.model.DayOff
+import com.shifttracker.app.export.dayOffLabel
+import com.shifttracker.app.domain.PayPeriod
+import com.shifttracker.app.domain.HistoryRow
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -67,14 +81,19 @@ import kotlinx.coroutines.flow.stateIn
 import java.time.Instant
 import java.time.LocalDate
 
-data class HistoryState(val shifts: List<Shift>, val rates: PayRates)
+data class HistoryState(
+    val shifts: List<Shift>,
+    val rates: PayRates,
+    val daysOff: List<DayOff>,
+)
 
 class HistoryViewModel(app: AppContainer) : ViewModel() {
-    val state = combine(app.database.shifts().observeAll(), app.pay.rates, ::HistoryState)
+    val state = combine(app.database.shifts().observeAll(), app.pay.rates, app.daysOff.all, ::HistoryState)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
-private enum class Span { WEEK, MONTH, ALL }
+/** [MONTH] stands for the pay period if the user has chosen another one than the month. */
+private enum class Span { WEEK, MONTH, YEAR, ALL }
 
 @Composable
 fun HistoryScreen(
@@ -92,25 +111,36 @@ fun HistoryScreen(
     /** How many weeks or months to go back from the current one. */
     var stepsBack by rememberSaveable { mutableLongStateOf(0) }
 
+    /** Null while not searching. A search looks at all times and places. */
+    var query by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(query != null) { query = null }
+
     val today = LocalDate.now()
-    val period = when (span) {
+    val payPeriod = current?.rates?.period ?: PayPeriod()
+    val period = if (query != null) Period.ALL else when (span) {
         Span.WEEK -> Period.week(today.minusWeeks(stepsBack), firstDayOfWeek)
-        // From the first of the month, because "a month before the 31st" can skip a month.
-        Span.MONTH -> Period.month(today.withDayOfMonth(1).minusMonths(stepsBack))
+        Span.MONTH -> payPeriod.at(today, -stepsBack)
+        Span.YEAR -> Period.year(today.withDayOfYear(1).minusYears(stepsBack))
         Span.ALL -> Period.ALL
     }
 
     Page(
         title = stringResource(R.string.tab_history),
         actions = {
-            if (current?.shifts?.isNotEmpty() == true) {
+            if (current?.let { it.shifts.isNotEmpty() || it.daysOff.isNotEmpty() } == true) {
+                IconButton({ query = if (query == null) "" else null }) {
+                    Icon(
+                        painterResource(if (query == null) R.drawable.ic_search else R.drawable.ic_close),
+                        stringResource(if (query == null) R.string.search else R.string.search_close),
+                    )
+                }
                 IconButton(
                     {
                         open(
                             Screen.Export(
                                 period.from?.toEpochDay(),
                                 period.to?.toEpochDay(),
-                                chosenPlace,
+                                chosenPlace.takeIf { query == null },
                             ),
                         )
                     },
@@ -126,15 +156,36 @@ fun HistoryScreen(
     ) { padding ->
         val state = current ?: return@Page
         val shifts = state.shifts
+        // Like shifts still to come, later days off belong in the schedule only.
+        val daysOff = remember(state.daysOff, today) { state.daysOff.filter { it.date <= today } }
         val reasons = remember(shifts, now) { ShiftHistory.reviewReasons(shifts, now) }
         // Once the last doubtful shift is fixed, the filter would leave an empty page behind.
-        val filtering = onlyDoubtful && reasons.isNotEmpty()
+        val filtering = onlyDoubtful && reasons.isNotEmpty() && query == null
         val places = remember(shifts) { ShiftHistory.placesOf(shifts) }
         // The last shift at the chosen place may have been deleted.
         val place = chosenPlace?.takeIf { key -> places.any { it.key == key } }
-        val visible = remember(shifts, reasons, filtering, period, place) {
+        val formats = LocalFormats.current
+        val resources = LocalResources.current
+        fun found(text: String, day: LocalDate) = ShiftHistory.matches(
+            query.orEmpty(),
+            "$text ${formats.longDay(day)} ${formats.fullDate(day)} ${formats.month(day)}",
+        )
+        val visibleOff = remember(daysOff, filtering, period, place, query, formats) {
+            daysOff.filter {
+                when {
+                    filtering -> false
+                    query != null ->
+                        found(resources.getString(dayOffLabel(it.kind)) + " " + it.workplaceName.orEmpty(), it.date)
+
+                    else -> it.date in period && (place == null || ShiftHistory.placeKey(it) == place)
+                }
+            }
+        }
+        val visible = remember(shifts, reasons, filtering, period, place, query, formats) {
             shifts.filter {
-                if (filtering) {
+                if (query != null) {
+                    found("${it.workplaceName.orEmpty()} ${it.notes}", ShiftHistory.dayOf(it))
+                } else if (filtering) {
                     it.id in reasons
                 } else {
                     ShiftHistory.dayOf(it) in period &&
@@ -143,10 +194,10 @@ fun HistoryScreen(
             }
         }
         // With a single workplace, repeating its name on every row would only be noise.
-        val isTable = !filtering && (place != null || places.size == 1)
-        val showsPay = state.rates.total(visible, now) != null
-        val weeks = remember(visible, now, firstDayOfWeek, newestFirst) {
-            ShiftHistory.byWeek(visible, firstDayOfWeek, now, newestFirst)
+        val isTable = !filtering && query == null && (place != null || places.size == 1)
+        val showsPay = state.rates.total(visible, visibleOff, now) != null
+        val weeks = remember(visible, visibleOff, now, firstDayOfWeek, newestFirst) {
+            ShiftHistory.byWeek(visible, firstDayOfWeek, now, newestFirst, visibleOff)
         }
         Column(
             Modifier
@@ -160,7 +211,7 @@ fun HistoryScreen(
                 contentPadding = PaddingValues(PageMargin, 8.dp, PageMargin, 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (shifts.isEmpty()) {
+                if (shifts.isEmpty() && daysOff.isEmpty()) {
                     item {
                         EmptyState(
                             icon = R.drawable.ic_history,
@@ -177,32 +228,37 @@ fun HistoryScreen(
                             .fillMaxWidth(),
                         Arrangement.spacedBy(12.dp),
                     ) {
-                        if (reasons.isNotEmpty()) {
+                        query?.let { text -> SearchField(text) { query = it } }
+                        if (reasons.isNotEmpty() && query == null) {
                             DoubtfulFilter(filtering, reasons.size) { onlyDoubtful = !filtering }
                         }
-                        if (!filtering) {
-                            SpanChoice(span) {
+                        if (!filtering && query == null) {
+                            SpanChoice(span, payPeriod.isCustom) {
                                 span = it
                                 stepsBack = 0
                             }
                             if (span != Span.ALL) {
-                                PeriodSwitch(span, period, stepsBack) { stepsBack = it }
+                                PeriodSwitch(span, period, payPeriod.isCustom, stepsBack) { stepsBack = it }
                             }
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (!filtering && places.size > 1) {
+                            if (!filtering && query == null && places.size > 1) {
                                 PlaceFilter(places, place, { chosenPlace = it })
                             }
                             // The table is sorted by its heading.
                             if (!isTable) SortChip(newestFirst) { newestFirst = !newestFirst }
                         }
-                        if (visible.isNotEmpty() && !isTable) Summary(visible, state.rates, now)
+                        if ((visible.isNotEmpty() || visibleOff.isNotEmpty()) && !isTable) {
+                            Summary(visible, visibleOff, state.rates, now)
+                        }
                     }
                 }
-                if (visible.isEmpty()) {
+                if (visible.isEmpty() && visibleOff.isEmpty()) {
                     item(key = "none") {
                         Text(
-                            stringResource(R.string.no_shifts_in_period),
+                            stringResource(
+                                if (query != null) R.string.search_empty else R.string.no_shifts_in_period,
+                            ),
                             Modifier.padding(vertical = 32.dp),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -212,11 +268,21 @@ fun HistoryScreen(
                     return@LazyColumn
                 }
                 if (isTable) {
-                    val rows = weeks.flatMap { it.days }.flatMap { it.shifts }
+                    val rows = weeks.flatMap { it.days }.flatMap { it.rows }
                     stickyHeader(key = "header") {
                         PlaceTableHeader(showsPay, newestFirst) { newestFirst = !newestFirst }
                     }
-                    itemsIndexed(rows, key = { _, shift -> shift.id }) { index, shift ->
+                    itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
+                        if (row is HistoryRow.Off) {
+                            PlaceTableOffRow(
+                                day = row.day,
+                                rates = state.rates,
+                                showsPay = showsPay,
+                                isShaded = index % 2 == 1,
+                                isLast = index == rows.lastIndex,
+                            ) { open(Screen.DayOffEditor(row.day.id)) }
+                        }
+                        val shift = (row as? HistoryRow.Worked)?.shift ?: return@itemsIndexed
                         PlaceTableRow(
                             shift = shift,
                             rates = state.rates,
@@ -229,14 +295,22 @@ fun HistoryScreen(
                     }
                 } else weeks.forEach { week ->
                     item(key = "week-${week.firstDay}") { WeekRow(week, state.rates, now) }
-                    val rows = week.days.flatMap { it.shifts }
-                    items(rows, key = { it.id }) { shift ->
+                    val rows = week.days.flatMap { it.rows }
+                    items(rows, key = { it.key }) { row ->
+                        if (row is HistoryRow.Off) {
+                            DayOffRow(row.day, state.rates, isLast = row == rows.last()) {
+                                open(Screen.DayOffEditor(row.day.id))
+                            }
+                        }
+                        val shift = (row as? HistoryRow.Worked)?.shift ?: return@items
                         ShiftRow(
                             shift = shift,
                             rates = state.rates,
                             reasons = reasons[shift.id].orEmpty(),
                             now = now,
-                            isLast = shift == rows.last(),
+                            isLast = row == rows.last(),
+                            // Shows why the search found it.
+                            showsNotes = query != null,
                         ) { open(Screen.ShiftEditor(shift.id)) }
                     }
                 }
@@ -254,9 +328,47 @@ fun HistoryScreen(
                     }
                 }
             }
-            if (isTable && visible.isNotEmpty()) PlaceTableTotal(visible, state.rates, now)
+            if (isTable && (visible.isNotEmpty() || visibleOff.isNotEmpty())) {
+                PlaceTableTotal(visible, visibleOff, state.rates, now)
+            }
         }
     }
+}
+
+private val HistoryRow.key: String
+    get() = when (this) {
+        is HistoryRow.Worked -> "shift-${shift.id}"
+        is HistoryRow.Off -> "off-${day.id}"
+    }
+
+@Composable
+private fun SearchField(text: String, onChange: (String) -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    OutlinedTextField(
+        value = text,
+        onValueChange = onChange,
+        label = { Text(stringResource(R.string.search_hint)) },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(focus),
+    )
+}
+
+/** "2 days off · 16 h paid · €248.00", or null if there are none. */
+@Composable
+fun daysOffText(daysOff: List<DayOff>, rates: PayRates, showsPay: Boolean = true): String? {
+    if (daysOff.isEmpty()) return null
+    val formats = LocalFormats.current
+    val paid = daysOff.fold(Duration.ZERO) { sum, day -> sum + day.paid }
+    return listOfNotNull(
+        pluralStringResource(R.plurals.days_off_count, daysOff.size, daysOff.size),
+        if (paid.isZero) null else stringResource(R.string.off_paid, formats.duration(paid)),
+        rates.total(daysOff)?.takeIf { showsPay && it > 0 }?.let { formats.money(it, rates.currency) },
+    ).joinToString(" · ")
 }
 
 @Composable
@@ -293,7 +405,7 @@ private fun SortChip(newestFirst: Boolean, onClick: () -> Unit) = FilterChip(
 )
 
 @Composable
-private fun SpanChoice(selected: Span, onSelect: (Span) -> Unit) {
+private fun SpanChoice(selected: Span, hasPayPeriod: Boolean, onSelect: (Span) -> Unit) {
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         Span.entries.forEachIndexed { index, span ->
             SegmentedButton(
@@ -306,10 +418,15 @@ private fun SpanChoice(selected: Span, onSelect: (Span) -> Unit) {
                     stringResource(
                         when (span) {
                             Span.WEEK -> R.string.span_week
-                            Span.MONTH -> R.string.span_month
+                            Span.MONTH ->
+                                if (hasPayPeriod) R.string.span_pay_period else R.string.span_month
+
+                            Span.YEAR -> R.string.span_year
                             Span.ALL -> R.string.span_all
                         },
                     ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -317,14 +434,21 @@ private fun SpanChoice(selected: Span, onSelect: (Span) -> Unit) {
 }
 
 @Composable
-private fun PeriodSwitch(span: Span, period: Period, stepsBack: Long, onChange: (Long) -> Unit) {
+private fun PeriodSwitch(
+    span: Span,
+    period: Period,
+    hasPayPeriod: Boolean,
+    stepsBack: Long,
+    onChange: (Long) -> Unit,
+) {
     val formats = LocalFormats.current
     val from = period.from ?: return
     val to = period.to ?: return
     PeriodHeader(
         title = when {
-            span == Span.MONTH -> formats.month(from)
-            stepsBack == 0L -> stringResource(R.string.this_week)
+            span == Span.YEAR -> from.year.toString()
+            span == Span.MONTH && !hasPayPeriod -> formats.month(from)
+            span == Span.WEEK && stepsBack == 0L -> stringResource(R.string.this_week)
             else -> formats.dateRange(from, to)
         },
         onEarlier = { onChange(stepsBack + 1) },
@@ -333,7 +457,7 @@ private fun PeriodSwitch(span: Span, period: Period, stepsBack: Long, onChange: 
 }
 
 @Composable
-private fun Summary(shifts: List<Shift>, rates: PayRates, now: Instant) {
+private fun Summary(shifts: List<Shift>, daysOff: List<DayOff>, rates: PayRates, now: Instant) {
     val formats = LocalFormats.current
     val worked = ShiftHistory.total(shifts, now)
     PlainCard {
@@ -347,7 +471,7 @@ private fun Summary(shifts: List<Shift>, rates: PayRates, now: Instant) {
                 formats.duration(worked),
                 formats.spokenDuration(worked),
             )
-            rates.total(shifts, now)?.let {
+            rates.total(shifts, daysOff, now)?.let {
                 Figure(stringResource(R.string.pay), formats.money(it, rates.currency))
             }
             Figure(stringResource(R.string.report_shifts), shifts.size.toString())
@@ -358,6 +482,13 @@ private fun Summary(shifts: List<Shift>, rates: PayRates, now: Instant) {
                 stringResource(R.string.includes_extra, formats.money(extra, rates.currency)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        daysOffText(daysOff, rates)?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.tertiary,
             )
         }
     }

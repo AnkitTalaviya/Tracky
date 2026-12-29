@@ -1,5 +1,8 @@
 package com.shifttracker.app.ui.history
 
+import com.shifttracker.app.ui.schedule.paidText
+import com.shifttracker.app.export.dayOffLabel
+import com.shifttracker.app.model.DayOff
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,7 +54,7 @@ fun WeekRow(week: WeekSection, rates: PayRates, now: Instant) {
     } else {
         formats.dateRange(week.firstDay, week.lastDay)
     }
-    val pay = rates.total(week.days.flatMap { it.shifts }, now)
+    val pay = rates.total(week.days.flatMap { it.shifts }, week.days.mapNotNull { it.dayOff }, now)
     val spokenHours = formats.spokenDuration(week.total)
     Surface(
         Modifier
@@ -90,6 +93,7 @@ fun ShiftRow(
     reasons: Set<ReviewReason>,
     now: Instant,
     isLast: Boolean,
+    showsNotes: Boolean = false,
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -119,9 +123,66 @@ fun ShiftRow(
                     )
                     Text(timesOf(shift), style = MaterialTheme.typography.bodyMedium)
                     Extras(shift, rates, now)
+                    if (showsNotes && shift.notes.isNotBlank()) {
+                        Text(
+                            shift.notes,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     reasons.forEach { ReasonLine(it) }
                 }
                 Figures(shift, rates, now)
+            }
+            if (!isLast) HorizontalDivider(color = scheme.surfaceContainerHighest)
+        }
+    }
+}
+
+/** A day off among the shifts. What it pays stands where a shift shows its pay. */
+@Composable
+fun DayOffRow(day: DayOff, rates: PayRates, isLast: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val formats = LocalFormats.current
+    Surface(
+        onClick,
+        Modifier
+            .widthIn(max = MaxContentWidth)
+            .fillMaxWidth(),
+        shape = if (isLast) RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
+        else RectangleShape,
+        color = scheme.cardContainer,
+    ) {
+        Column {
+            Row(
+                Modifier
+                    .heightIn(min = 64.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                Arrangement.spacedBy(12.dp),
+            ) {
+                DayLabel(day.date)
+                Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        stringResource(dayOffLabel(day.kind)),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = scheme.tertiary,
+                    )
+                    Text(paidText(day), style = MaterialTheme.typography.bodyMedium)
+                    day.workplaceName?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                rates.payOf(day)?.takeIf { it > 0 }?.let {
+                    Text(formats.money(it, rates.currency), style = MaterialTheme.typography.titleMedium)
+                }
             }
             if (!isLast) HorizontalDivider(color = scheme.surfaceContainerHighest)
         }

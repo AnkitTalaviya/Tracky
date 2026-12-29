@@ -12,13 +12,17 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.shifttracker.app.domain.BackupInfo
+import com.shifttracker.app.domain.PayPeriod
+import com.shifttracker.app.domain.PayRules
 import com.shifttracker.app.domain.PaySettings
+import com.shifttracker.app.format.AppLanguage
 import com.shifttracker.app.model.Appearance
 import com.shifttracker.app.model.ArrivalAction
 import com.shifttracker.app.model.DepartureAction
 import com.shifttracker.app.model.TrackingBlocker
 import com.shifttracker.app.model.TrackingSettings
 import com.shifttracker.app.plans.DriveFile
+import com.shifttracker.app.share.OwnCalendar
 import com.shifttracker.app.share.Sharing
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -44,9 +48,16 @@ private val Context.preferences: DataStore<Preferences> by preferencesDataStore(
     corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
 )
 
-class SettingsStore(private val store: DataStore<Preferences>) {
+class SettingsStore(
+    private val store: DataStore<Preferences>,
+    private val phoneLocale: () -> Locale = Locale::getDefault,
+) {
 
-    constructor(context: Context) : this(context.applicationContext.preferences)
+    constructor(context: Context) : this(
+        context.applicationContext.preferences,
+        // The language chosen for the app says nothing about the currency.
+        phoneLocale = { AppLanguage.phoneLocale(context) },
+    )
 
     val settings: Flow<TrackingSettings> = store.data.map(::readSettings).distinctUntilChanged()
 
@@ -65,6 +76,11 @@ class SettingsStore(private val store: DataStore<Preferences>) {
             name = preferences[SHARE_NAME] ?: return@map null,
             ownerId = preferences[SHARE_OWNER] ?: return@map null,
         )
+    }.distinctUntilChanged()
+
+    /** Null while the shifts are not shown in the user's own calendar. */
+    val ownCalendar: Flow<OwnCalendar?> = store.data.map { preferences ->
+        preferences[OWN_CALENDAR]?.let { OwnCalendar(it, preferences[OWN_CALENDAR_ACCOUNT].orEmpty()) }
     }.distinctUntilChanged()
 
     val backup: Flow<BackupInfo> = store.data.map { preferences ->
@@ -114,6 +130,14 @@ class SettingsStore(private val store: DataStore<Preferences>) {
         store.edit { it.putOrRemove(HOURLY_RATE, rate) }
     }
 
+    suspend fun setPayRules(rules: PayRules) {
+        store.edit { it[PAY_RULES] = rules.toText() }
+    }
+
+    suspend fun setPayPeriod(period: PayPeriod) {
+        store.edit { it[PAY_PERIOD] = period.toText() }
+    }
+
     suspend fun setCurrency(currency: Currency) {
         store.edit { it[CURRENCY] = currency.currencyCode }
     }
@@ -128,6 +152,13 @@ class SettingsStore(private val store: DataStore<Preferences>) {
             it.putOrRemove(SHARE_CALENDAR_NAME, sharing?.calendarName)
             it.putOrRemove(SHARE_NAME, sharing?.name)
             it.putOrRemove(SHARE_OWNER, sharing?.ownerId)
+        }
+    }
+
+    suspend fun setOwnCalendar(calendar: OwnCalendar?) {
+        store.edit {
+            it.putOrRemove(OWN_CALENDAR, calendar?.calendarId)
+            it.putOrRemove(OWN_CALENDAR_ACCOUNT, calendar?.account)
         }
     }
 
@@ -194,8 +225,10 @@ class SettingsStore(private val store: DataStore<Preferences>) {
     private fun readPay(preferences: Preferences) = PaySettings(
         hourlyRate = preferences[HOURLY_RATE],
         currency = currencyOrNull { Currency.getInstance(preferences[CURRENCY]) }
-            ?: currencyOrNull { Currency.getInstance(Locale.getDefault()) }
+            ?: currencyOrNull { Currency.getInstance(phoneLocale()) }
             ?: Currency.getInstance("USD"),
+        rules = preferences[PAY_RULES]?.let(PayRules::parse) ?: PayRules.OFF,
+        period = preferences[PAY_PERIOD]?.let(PayPeriod::parse) ?: PayPeriod(),
     )
 
     /** Java throws for unknown codes and for languages set without a region. */
@@ -218,6 +251,8 @@ class SettingsStore(private val store: DataStore<Preferences>) {
         val AUTOMATIC_TRACKING = booleanPreferencesKey("automatic_tracking")
         val ARRIVAL_ACTION = stringPreferencesKey("arrival_action")
         val DEPARTURE_ACTION = stringPreferencesKey("departure_action")
+        val PAY_RULES = stringPreferencesKey("pay_rules")
+        val PAY_PERIOD = stringPreferencesKey("pay_period")
         val GRACE_MINUTES = intPreferencesKey("grace_minutes")
         val STAY_MINUTES = intPreferencesKey("stay_minutes")
         val ROUNDING_MINUTES = intPreferencesKey("rounding_minutes")
@@ -227,6 +262,8 @@ class SettingsStore(private val store: DataStore<Preferences>) {
         val SHARE_CALENDAR_NAME = stringPreferencesKey("share_calendar_name")
         val SHARE_NAME = stringPreferencesKey("share_name")
         val SHARE_OWNER = stringPreferencesKey("share_owner")
+        val OWN_CALENDAR = longPreferencesKey("own_calendar")
+        val OWN_CALENDAR_ACCOUNT = stringPreferencesKey("own_calendar_account")
         val APPEARANCE = stringPreferencesKey("appearance")
         val BACKUP_SAVED_AT = longPreferencesKey("backup_saved_at")
         val BACKUP_POSTPONED_AT = longPreferencesKey("backup_postponed_at")

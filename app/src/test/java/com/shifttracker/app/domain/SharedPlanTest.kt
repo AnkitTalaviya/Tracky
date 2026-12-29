@@ -25,11 +25,9 @@ class SharedPlanTest {
     @Test
     fun `shares coming shifts with name and workplace only`() {
         val shared = SharedPlan.mine(
-            "Sam",
             listOf(shift("2027-01-04", 1), shift("2027-01-05", 1), shift("2027-01-06", null)),
-            mapOf(1L to "Cafe"),
             now,
-        )
+        ) { SharedPlan.title("Sam", mapOf(1L to "Cafe")[it]) }
         assertThat(shared).containsExactly(
             SharedEvent("Sam · Cafe", Instant.parse("2027-01-05T09:00:00Z"), Instant.parse("2027-01-05T17:00:00Z")),
             SharedEvent("Sam", Instant.parse("2027-01-06T09:00:00Z"), Instant.parse("2027-01-06T17:00:00Z")),

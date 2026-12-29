@@ -1,9 +1,11 @@
 package com.shifttracker.app.export
 
+import com.shifttracker.app.domain.ExtraReason
 import android.content.res.Resources
 import androidx.annotation.StringRes
 import com.shifttracker.app.R
 import com.shifttracker.app.domain.ReviewReason
+import com.shifttracker.app.model.DayOffKind
 import com.shifttracker.app.model.Shift
 import com.shifttracker.app.model.ShiftTime
 import com.shifttracker.app.model.TimeSource
@@ -30,6 +32,20 @@ class ReportLabels(private val resources: Resources) {
         get(if (shift.isActive) R.string.running_now else R.string.end_unknown)
 
     fun reason(reason: ReviewReason): String = get(reviewLabel(reason))
+}
+
+@StringRes
+fun extraReasonLabel(reason: ExtraReason): Int = when (reason) {
+    ExtraReason.NIGHT -> R.string.extra_night
+    ExtraReason.SUNDAY -> R.string.extra_sunday
+    ExtraReason.OVERTIME -> R.string.extra_overtime
+}
+
+@StringRes
+fun dayOffLabel(kind: DayOffKind): Int = when (kind) {
+    DayOffKind.VACATION -> R.string.off_vacation
+    DayOffKind.SICK -> R.string.off_sick
+    DayOffKind.HOLIDAY -> R.string.off_holiday
 }
 
 @StringRes

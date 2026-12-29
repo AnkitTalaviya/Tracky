@@ -20,6 +20,7 @@ import androidx.lifecycle.viewModelScope
 import com.shifttracker.app.AppContainer
 import com.shifttracker.app.BuildConfig
 import com.shifttracker.app.R
+import com.shifttracker.app.format.AppLanguage
 import com.shifttracker.app.model.Appearance
 import com.shifttracker.app.model.ArrivalAction
 import com.shifttracker.app.model.DepartureAction
@@ -87,7 +88,7 @@ class SettingsViewModel(private val app: AppContainer) : ViewModel() {
     }
 }
 
-private enum class SettingsDialog { ARRIVAL, STAY, DEPARTURE, GRACE, ROUNDING, APPEARANCE, ERASE }
+private enum class SettingsDialog { ARRIVAL, STAY, DEPARTURE, GRACE, ROUNDING, APPEARANCE, LANGUAGE, ERASE }
 
 @Composable
 fun SettingsScreen(
@@ -106,15 +107,22 @@ fun SettingsScreen(
         val state = current ?: return@ColumnPage
         SectionTitle(stringResource(R.string.appearance))
         RowGroup(
-            listOf(
+            listOfNotNull(
                 GroupRow(
                     stringResource(R.string.appearance_colours),
                     icon = R.drawable.ic_contrast,
                     value = appearanceText(state.appearance),
                     onClick = { dialog = SettingsDialog.APPEARANCE },
                 ),
+                GroupRow(
+                    stringResource(R.string.language),
+                    icon = R.drawable.ic_language,
+                    value = languageText(AppLanguage.chosen(LocalContext.current)),
+                    onClick = { dialog = SettingsDialog.LANGUAGE },
+                ).takeIf { AppLanguage.canChoose },
             ),
         )
+        CalendarSection(snackbar)
         TrackingSection(state, viewModel, open) { dialog = it }
         PermissionSection(state.tracking.readiness)
         PaySection(open, snackbar)
@@ -344,6 +352,7 @@ private fun SettingsDialogs(
     onDismiss: () -> Unit,
 ) {
     val settings = state.settings
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val erased = stringResource(R.string.erased)
     when (dialog) {
@@ -402,6 +411,15 @@ private fun SettingsDialogs(
             onDismiss = onDismiss,
         )
 
+        SettingsDialog.LANGUAGE -> ChoiceDialog(
+            title = stringResource(R.string.language),
+            options = AppLanguage.entries,
+            selected = AppLanguage.chosen(context),
+            label = { languageText(it) },
+            onSelect = { AppLanguage.choose(context, it) },
+            onDismiss = onDismiss,
+        )
+
         SettingsDialog.ERASE -> ConfirmDialog(
             title = stringResource(R.string.erase_title),
             text = stringResource(R.string.erase_text),
@@ -425,6 +443,10 @@ private fun appearanceText(appearance: Appearance): String = stringResource(
         Appearance.DARK -> R.string.appearance_dark
     },
 )
+
+@Composable
+private fun languageText(language: AppLanguage): String =
+    language.ownName ?: stringResource(R.string.appearance_system)
 
 @Composable
 private fun arrivalText(action: ArrivalAction): String = stringResource(

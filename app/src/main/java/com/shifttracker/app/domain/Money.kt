@@ -1,5 +1,6 @@
 package com.shifttracker.app.domain
 
+import com.shifttracker.app.model.DayOff
 import com.shifttracker.app.model.Shift
 import com.shifttracker.app.model.Workplace
 import java.math.BigDecimal
@@ -7,6 +8,7 @@ import java.math.RoundingMode
 import java.text.DecimalFormatSymbols
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
 import java.util.Currency
 import java.util.Locale
 
@@ -91,24 +93,41 @@ object Money {
 }
 
 /** The user's standard rate and currency. */
-data class PaySettings(val hourlyRate: Long?, val currency: Currency)
+data class PaySettings(
+    val hourlyRate: Long?,
+    val currency: Currency,
+    val rules: PayRules = PayRules.OFF,
+    val period: PayPeriod = PayPeriod(),
+)
 
 /** Finds out what each shift pays. A shift's own rate wins, then its workplace's, then the standard. */
 data class PayRates(
     val currency: Currency,
     val standard: Long?,
     val byWorkplace: Map<Long, Long>,
+    /** Today's rules for automatic extra pay. */
+    val rules: PayRules = PayRules.OFF,
+    val period: PayPeriod = PayPeriod(),
 ) {
     constructor(settings: PaySettings, workplaces: List<Workplace>) : this(
         currency = settings.currency,
         standard = settings.hourlyRate,
         byWorkplace = workplaces.mapNotNull { place -> place.hourlyRate?.let { place.id to it } }
             .toMap(),
+        rules = settings.rules,
+        period = settings.period,
     )
 
     fun usualRate(workplaceId: Long?): Long? = byWorkplace[workplaceId] ?: standard
 
     fun rateOf(shift: Shift): Long? = shift.hourlyRate ?: usualRate(shift.workplaceId)
+
+    fun rateOf(day: DayOff): Long? = day.hourlyRate ?: usualRate(day.workplaceId)
+
+    fun rulesOf(shift: Shift): PayRules = shift.payRules ?: rules
+
+    /** Null if there is no rate. */
+    fun payOf(day: DayOff): Long? = rateOf(day)?.let { Money.pay(it, day.paid, currency) }
 
     /** Hours times rate. Null if there is no rate, or the shift has no known end. */
     fun basePayOf(shift: Shift, now: Instant): Long? {
@@ -117,8 +136,33 @@ data class PayRates(
         return Money.pay(rate, worked, currency)
     }
 
-    /** The extra pay of a shift. Null if it has none, or if it cannot be worked out. */
-    fun extraOf(shift: Shift, now: Instant): Long? {
+    /** What [rules] add at [rate]. Each line is rounded, so that a total matches the lines above it. */
+    fun automaticExtras(
+        rules: PayRules,
+        rate: Long,
+        start: Instant,
+        end: Instant,
+        worked: Duration,
+        zone: ZoneId,
+    ): List<AutomaticExtra> = rules.coveredTime(start, end, worked, zone).mapNotNull { (reason, time) ->
+        val percent = rules.percentOf(reason) ?: return@mapNotNull null
+        AutomaticExtra(reason, time, percent, Money.percentOf(Money.pay(rate, time, currency), percent, currency))
+    }
+
+    fun automaticExtrasOf(shift: Shift, now: Instant): List<AutomaticExtra> {
+        val worked = shift.duration(now) ?: return emptyList()
+        val rate = rateOf(shift) ?: return emptyList()
+        return automaticExtras(rulesOf(shift), rate, shift.start.at, shift.end?.at ?: now, worked, shift.zone)
+    }
+
+    /** All extra pay of a shift. Null if it has none, or if it cannot be worked out. */
+    fun extraOf(shift: Shift, now: Instant): Long? = listOfNotNull(
+        enteredExtraOf(shift, now),
+        automaticExtrasOf(shift, now).takeIf { it.isNotEmpty() }?.sumOf { it.amount },
+    ).takeIf { it.isNotEmpty() }?.sum()
+
+    /** The extra pay typed in for this shift alone. */
+    private fun enteredExtraOf(shift: Shift, now: Instant): Long? {
         if (shift.duration(now) == null) return null
         return shift.extraAmount?.let { Money.rounded(it, currency) } ?: shift.extraPercent?.let { percent ->
             basePayOf(shift, now)?.let { Money.percentOf(it, percent, currency) }
@@ -132,6 +176,13 @@ data class PayRates(
     /** Null if none of the shifts has a rate. Nothing earned must not look like an unknown rate. */
     fun total(shifts: List<Shift>, now: Instant): Long? =
         shifts.mapNotNull { payOf(it, now) }.takeIf { it.isNotEmpty() }?.sum()
+
+    /** The same for days off. */
+    fun total(daysOff: List<DayOff>): Long? =
+        daysOff.mapNotNull(::payOf).takeIf { it.isNotEmpty() }?.sum()
+
+    fun total(shifts: List<Shift>, daysOff: List<DayOff>, now: Instant): Long? =
+        listOfNotNull(total(shifts, now), total(daysOff)).takeIf { it.isNotEmpty() }?.sum()
 
     fun totalExtra(shifts: List<Shift>, now: Instant): Long =
         shifts.sumOf { extraOf(it, now) ?: 0 }

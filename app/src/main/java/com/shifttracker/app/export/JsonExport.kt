@@ -1,6 +1,8 @@
 package com.shifttracker.app.export
 
 import com.shifttracker.app.domain.Money
+import com.shifttracker.app.domain.PayRates
+import com.shifttracker.app.model.DayOff
 import com.shifttracker.app.model.Shift
 import com.shifttracker.app.model.ShiftChange
 import com.shifttracker.app.model.ShiftTime
@@ -24,12 +26,28 @@ object JsonExport {
         encodeDefaults = true
     }
 
-    fun write(shifts: List<ExportedShift>, now: Instant): String = json.encodeToString(
+    /** @param rates null leaves out what the days off were paid. */
+    fun write(
+        shifts: List<ExportedShift>,
+        now: Instant,
+        daysOff: List<DayOff> = emptyList(),
+        rates: PayRates? = null,
+    ): String = json.encodeToString(
         ExportFile(
             format = "shift-tracker-export",
             version = VERSION,
             exportedAt = now.toString(),
             shifts = shifts.map { record(it, now) },
+            daysOff = daysOff.sortedBy { it.date }.map { day ->
+                DayOffRecord(
+                    date = day.date.toString(),
+                    kind = day.kind.name.lowercase(),
+                    workplace = day.workplaceName,
+                    paidMinutes = day.paidMinutes,
+                    pay = rates?.payOf(day)?.let { Money.toDecimal(it).toPlainString() },
+                    currency = rates?.payOf(day)?.let { rates.currency.currencyCode },
+                )
+            },
         ),
     )
 
@@ -85,6 +103,18 @@ object JsonExport {
         val version: Int,
         val exportedAt: String,
         val shifts: List<ShiftRecord>,
+        val daysOff: List<DayOffRecord>,
+    )
+
+    @Serializable
+    private data class DayOffRecord(
+        val date: String,
+        /** "vacation", "sick" or "holiday" */
+        val kind: String,
+        val workplace: String?,
+        val paidMinutes: Int,
+        val pay: String?,
+        val currency: String?,
     )
 
     @Serializable

@@ -26,13 +26,12 @@ object SharedPlan {
 
     /** My shifts that have not begun. Earlier ones stay in the calendar as they are. */
     fun mine(
-        name: String,
         shifts: List<Occurrence>,
-        workplaceNames: Map<Long, String>,
         now: Instant,
+        titleAt: (workplaceId: Long?) -> String,
     ): List<SharedEvent> = shifts
         .filter { it.start > now }
-        .map { SharedEvent(title(name, workplaceNames[it.workplaceId]), it.start, it.end) }
+        .map { SharedEvent(titleAt(it.workplaceId), it.start, it.end) }
         .distinct()
 
     class Changes(val add: List<SharedEvent>, val remove: List<Long>)

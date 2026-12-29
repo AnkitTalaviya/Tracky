@@ -51,3 +51,22 @@ fun RateField(
         modifier = modifier.fillMaxWidth(),
     )
 }
+
+/** A percentage. Empty counts as an error only once the user has typed something wrong. */
+@Composable
+fun PercentField(text: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val isError = text.isNotBlank() && LocalFormats.current.parsePercent(text) == null
+    OutlinedTextField(
+        value = text,
+        onValueChange = onChange,
+        label = { Text(stringResource(R.string.extra_pay)) },
+        suffix = { Text("%") },
+        supportingText = {
+            Text(stringResource(if (isError) R.string.percent_invalid else R.string.percent_hint))
+        },
+        isError = isError,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = modifier.fillMaxWidth(),
+    )
+}

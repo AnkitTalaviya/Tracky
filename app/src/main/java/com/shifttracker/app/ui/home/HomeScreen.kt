@@ -1,5 +1,6 @@
 package com.shifttracker.app.ui.home
 
+import com.shifttracker.app.ui.history.daysOffText
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -159,27 +160,28 @@ fun HomeScreen(
                 onRemove = { viewModel.deletePlan(planned.id) },
             )
         }
-        fun worked(shifts: List<Shift>) = listOfNotNull(
-            formats.duration(ShiftHistory.total(shifts, now)),
-            state.rates.total(shifts, now)?.let { formats.money(it, state.rates.currency) },
-        ).joinToString("\n")
-
-        val week = state.thisWeek(formats.firstDayOfWeek, now)
-        val month = Period.month(LocalDate.now())
+        val today = LocalDate.now()
+        val payPeriod = state.rates.period
+        val current = payPeriod.at(today)
         RowGroup(
             listOf(
-                GroupRow(
-                    title = stringResource(R.string.this_week),
-                    icon = R.drawable.ic_timer,
-                    value = worked(week?.days.orEmpty().flatMap { it.shifts }),
-                    onClick = { select(Tab.HISTORY) },
-                ),
-                GroupRow(
-                    title = stringResource(R.string.this_month),
-                    icon = R.drawable.ic_calendar_month,
-                    value = worked(state.shifts.filter { ShiftHistory.dayOf(it) in month }),
-                    onClick = { select(Tab.HISTORY) },
-                ),
+                earnedRow(
+                    stringResource(R.string.this_week),
+                    null,
+                    R.drawable.ic_timer,
+                    Period.week(today, formats.firstDayOfWeek),
+                    state,
+                    now,
+                ) { select(Tab.HISTORY) },
+                earnedRow(
+                    stringResource(if (payPeriod.isCustom) R.string.this_pay_period else R.string.this_month),
+                    formats.dateRange(checkNotNull(current.from), checkNotNull(current.to))
+                        .takeIf { payPeriod.isCustom },
+                    R.drawable.ic_calendar_month,
+                    current,
+                    state,
+                    now,
+                ) { select(Tab.HISTORY) },
             ),
         )
 
@@ -200,6 +202,34 @@ fun HomeScreen(
             )
         }
     }
+}
+
+/** What was worked and earned in [period] so far. Paid days off count towards the pay. */
+@Composable
+private fun earnedRow(
+    title: String,
+    detail: String?,
+    icon: Int,
+    period: Period,
+    state: HomeState,
+    now: Instant,
+    onClick: () -> Unit,
+): GroupRow {
+    val formats = LocalFormats.current
+    val today = LocalDate.now()
+    val shifts = state.shifts.filter { ShiftHistory.dayOf(it) in period }
+    val daysOff = state.daysOff.filter { it.date in period && it.date <= today }
+    return GroupRow(
+        title = title,
+        detail = listOfNotNull(detail, daysOffText(daysOff, state.rates, showsPay = false))
+            .joinToString("\n").ifEmpty { null },
+        icon = icon,
+        value = listOfNotNull(
+            formats.duration(ShiftHistory.total(shifts, now)),
+            state.rates.total(shifts, daysOff, now)?.let { formats.money(it, state.rates.currency) },
+        ).joinToString("\n"),
+        onClick = onClick,
+    )
 }
 
 /** The dialog behind "Custom start", "Custom end" and "Custom times". */

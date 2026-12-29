@@ -2,6 +2,7 @@ package com.shifttracker.app.export
 
 import com.shifttracker.app.domain.PayRates
 import com.shifttracker.app.domain.ShiftHistory
+import com.shifttracker.app.model.DayOff
 import com.shifttracker.app.model.Schedule
 import com.shifttracker.app.model.Shift
 import com.shifttracker.app.model.Workplace
@@ -25,6 +26,9 @@ data class Period(val from: LocalDate? = null, val to: LocalDate? = null) {
             return Period(first, first.plusDays(6))
         }
 
+        fun year(day: LocalDate) =
+            Period(day.withDayOfYear(1), day.with(TemporalAdjusters.lastDayOfYear()))
+
         fun month(day: LocalDate) =
             Period(day.withDayOfMonth(1), day.with(TemporalAdjusters.lastDayOfMonth()))
     }
@@ -34,9 +38,17 @@ data class Period(val from: LocalDate? = null, val to: LocalDate? = null) {
 class ReportWeek(
     val firstDay: LocalDate,
     val shifts: List<ExportedShift>,
+    val daysOff: List<DayOff>,
     val worked: Duration,
-    val pay: Long?,
-)
+    /** For the shifts alone. */
+    val shiftPay: Long?,
+    val daysOffPay: Long?,
+) {
+    val pay: Long? = sum(shiftPay, daysOffPay)
+}
+
+private fun sum(vararg amounts: Long?): Long? =
+    amounts.filterNotNull().takeIf { it.isNotEmpty() }?.sum()
 
 /** What the PDF and the Excel file show: oldest shift first, grouped by week. */
 class Report(
@@ -51,19 +63,27 @@ class Report(
     val includesPay: Boolean = false,
     /** Set if the report covers a single place. */
     val placeName: String? = null,
+    val daysOff: List<DayOff> = emptyList(),
 ) {
     val worked: Duration = worked(shifts)
-    val pay: Long? = pay(shifts)
+    val shiftPay: Long? = pay(shifts)
+    val daysOffPay: Long? = rates.total(daysOff)
+    val pay: Long? = sum(shiftPay, daysOffPay)
 
     /** Without any rate, the pay columns would only be empty. */
-    val showsPay: Boolean = includesPay && shifts.any { it.rate != null || it.pay != null }
+    val showsPay: Boolean = includesPay &&
+        (daysOffPay != null || shifts.any { it.rate != null || it.pay != null })
 
-    val weeks: List<ReportWeek> = shifts
-        .groupBy {
-            ShiftHistory.dayOf(it.shift).with(TemporalAdjusters.previousOrSame(firstDayOfWeek))
+    val weeks: List<ReportWeek> = run {
+        fun weekOf(day: LocalDate) = day.with(TemporalAdjusters.previousOrSame(firstDayOfWeek))
+        val shiftsByWeek = shifts.groupBy { weekOf(ShiftHistory.dayOf(it.shift)) }
+        val offByWeek = daysOff.sortedBy { it.date }.groupBy { weekOf(it.date) }
+        (shiftsByWeek.keys + offByWeek.keys).sorted().map { firstDay ->
+            val worked = shiftsByWeek[firstDay].orEmpty()
+            val off = offByWeek[firstDay].orEmpty()
+            ReportWeek(firstDay, worked, off, worked(worked), pay(worked), rates.total(off))
         }
-        .toSortedMap()
-        .map { (firstDay, shifts) -> ReportWeek(firstDay, shifts, worked(shifts), pay(shifts)) }
+    }
 
     // A running shift is not over, so an exported file does not count it yet.
     private fun worked(shifts: List<ExportedShift>): Duration =

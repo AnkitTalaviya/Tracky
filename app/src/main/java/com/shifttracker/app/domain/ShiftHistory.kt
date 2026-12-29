@@ -1,5 +1,6 @@
 package com.shifttracker.app.domain
 
+import com.shifttracker.app.model.DayOff
 import com.shifttracker.app.model.Shift
 import java.time.DayOfWeek
 import java.time.Duration
@@ -11,7 +12,21 @@ import java.time.temporal.TemporalAdjusters
 /** Why a shift deserves a second look. */
 enum class ReviewReason { START_UNCERTAIN, END_UNCERTAIN, END_MISSING, STILL_RUNNING, OVERLAPS, VERY_LONG }
 
-data class DaySection(val date: LocalDate, val total: Duration, val shifts: List<Shift>)
+data class DaySection(
+    val date: LocalDate,
+    val total: Duration,
+    val shifts: List<Shift>,
+    val dayOff: DayOff? = null,
+) {
+    val rows: List<HistoryRow>
+        get() = listOfNotNull(dayOff?.let(HistoryRow::Off)) + shifts.map(HistoryRow::Worked)
+}
+
+sealed interface HistoryRow {
+    data class Worked(val shift: Shift) : HistoryRow
+
+    data class Off(val day: DayOff) : HistoryRow
+}
 
 data class WeekSection(val firstDay: LocalDate, val total: Duration, val days: List<DaySection>) {
     val lastDay: LocalDate
@@ -29,9 +44,16 @@ object ShiftHistory {
     fun dayOf(shift: Shift): LocalDate = shift.start.at.atZone(shift.zone).toLocalDate()
 
     /** Identifies the workplace of a shift, even one that has been deleted since. */
-    fun placeKey(shift: Shift): String = shift.workplaceId?.let { "id:$it" }
-        ?: shift.workplaceName?.let { "name:$it" }
-        ?: "none"
+    fun placeKey(shift: Shift): String = placeKey(shift.workplaceId, shift.workplaceName)
+
+    fun placeKey(day: DayOff): String = placeKey(day.workplaceId, day.workplaceName)
+
+    private fun placeKey(id: Long?, name: String?): String =
+        id?.let { "id:$it" } ?: name?.let { "name:$it" } ?: "none"
+
+    /** Whether every word of [query] occurs somewhere in [text]. */
+    fun matches(query: String, text: String): Boolean =
+        query.split(' ', ',').filter { it.isNotBlank() }.all { text.contains(it, ignoreCase = true) }
 
     /** Every place that occurs in [shifts], by name. */
     fun placesOf(shifts: List<Shift>): List<Place> = shifts
@@ -48,8 +70,9 @@ object ShiftHistory {
         firstDayOfWeek: DayOfWeek,
         now: Instant,
         newestFirst: Boolean = true,
+        daysOff: List<DayOff> = emptyList(),
     ): List<WeekSection> {
-        val weeks = newestWeekFirst(shifts, firstDayOfWeek, now)
+        val weeks = newestWeekFirst(shifts, daysOff, firstDayOfWeek, now)
         if (newestFirst) return weeks
         return weeks.reversed().map { week ->
             week.copy(days = week.days.reversed().map { it.copy(shifts = it.shifts.reversed()) })
@@ -58,13 +81,16 @@ object ShiftHistory {
 
     private fun newestWeekFirst(
         shifts: List<Shift>,
+        daysOff: List<DayOff>,
         firstDayOfWeek: DayOfWeek,
         now: Instant,
-    ): List<WeekSection> =
-        shifts
-            .groupBy { dayOf(it) }
-            .map { (date, day) ->
-                DaySection(date, total(day, now), day.sortedByDescending { it.start.at })
+    ): List<WeekSection> {
+        val worked = shifts.groupBy { dayOf(it) }
+        val off = daysOff.associateBy { it.date }
+        return (worked.keys + off.keys)
+            .map { date ->
+                val day = worked[date].orEmpty()
+                DaySection(date, total(day, now), day.sortedByDescending { it.start.at }, off[date])
             }
             .groupBy { it.date.with(TemporalAdjusters.previousOrSame(firstDayOfWeek)) }
             .map { (firstDay, days) ->
@@ -75,6 +101,7 @@ object ShiftHistory {
                 )
             }
             .sortedByDescending { it.firstDay }
+    }
 
     fun total(shifts: List<Shift>, now: Instant): Duration =
         shifts.fold(Duration.ZERO) { sum, shift -> sum + (shift.duration(now) ?: Duration.ZERO) }

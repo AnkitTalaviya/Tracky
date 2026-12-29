@@ -30,6 +30,7 @@ import com.shifttracker.app.model.UnansweredVisit
 import com.shifttracker.app.model.WaitingArrival
 import com.shifttracker.app.model.Workplace
 import com.shifttracker.app.model.WorkplaceMonitoring
+import com.shifttracker.app.model.without
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -320,8 +321,9 @@ class ShiftEngine(
                 (old.end ?: pending?.asShiftTime() ?: ShiftTime.manual(choice.time))
                     .editedTo(choice.time)
 
-            // The shift may have ended while the editor was open. That end must not get lost.
-            EndChoice.StillRunning -> old.end
+            // The shift may have ended while the editor was open. That end must not get lost,
+            // unless it contradicts the new start.
+            EndChoice.StillRunning -> old.end?.takeIf { it.at > edit.start }
             EndChoice.Unknown -> null
         }
         val updated = old.copy(
@@ -337,6 +339,7 @@ class ShiftEngine(
             notes = edit.notes.trim(),
             // A rate kept from before a raise belongs to the workplace where the shift was.
             hourlyRate = old.hourlyRate.takeIf { sameWorkplace && !edit.useCurrentRate },
+            payRules = old.payRules.takeIf { !edit.useCurrentRate },
             breakMinutes = edit.breakMinutes,
             extraPercent = edit.extraPercent,
             extraAmount = edit.extraAmount,
@@ -490,7 +493,7 @@ class ShiftEngine(
 
         suspend fun scheduledEnd(workplace: Workplace, start: Instant): Instant? =
             ScheduleCalendar.matching(
-                schedules.forWorkplace(workplace.id),
+                schedules.forWorkplace(workplace.id).without(database.daysOff().all()),
                 start,
                 zone,
                 database.plannedShifts().forWorkplace(workplace.id),
@@ -565,7 +568,7 @@ class ShiftEngine(
             val active = shifts.active()
             return TrackingSnapshot(
                 workplace = workplace,
-                schedules = schedules.forWorkplace(workplace.id),
+                schedules = schedules.forWorkplace(workplace.id).without(database.daysOff().all()),
                 planned = database.plannedShifts().forWorkplace(workplace.id),
                 monitoring = tracking.monitoring(workplace.id)
                     ?: WorkplaceMonitoring(workplace.id),
@@ -825,7 +828,7 @@ class ShiftEngine(
             if (old.notes != new.notes) {
                 record(old.id, ChangeKind.NOTES, old.notes, new.notes)
             }
-            if (old.hourlyRate != new.hourlyRate) {
+            if (old.hourlyRate != new.hourlyRate || old.payRules != new.payRules) {
                 record(old.id, ChangeKind.RATE, old.hourlyRate, new.hourlyRate)
             }
             if (old.breakMinutes != new.breakMinutes) {

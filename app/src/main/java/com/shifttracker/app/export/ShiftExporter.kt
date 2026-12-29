@@ -20,6 +20,7 @@ import java.io.OutputStream
 import java.time.Clock
 import java.time.Duration
 import java.time.LocalDate
+import java.time.ZoneId
 
 enum class ExportFormat(
     val mimeType: String,
@@ -57,7 +58,7 @@ data class ExportedShift(
 
     /** Nothing in it gives away what the shift paid, not even its change history. */
     fun withoutPay() = copy(
-        shift = shift.copy(hourlyRate = null, extraPercent = null, extraAmount = null),
+        shift = shift.copy(hourlyRate = null, extraPercent = null, extraAmount = null, payRules = null),
         changes = changes.filter { it.kind != ChangeKind.RATE && it.kind != ChangeKind.EXTRA },
         rate = null,
         pay = null,
@@ -91,8 +92,9 @@ class ShiftExporter(
                 val stream = context.contentResolver.openOutputStream(file, "wt")
                     ?: throw IOException("The file could not be opened")
                 stream.use(write)
-            } catch (e: SecurityException) {
-                throw IOException("Access to the file was refused", e)
+            } catch (e: RuntimeException) {
+                // Refused access, or a storage app that failed in its own way.
+                throw IOException("The file could not be written", e)
             }
         }
         if (format == ExportFormat.BACKUP) plans.backupSaved()
@@ -150,6 +152,11 @@ class ShiftExporter(
                 extra = if (shift.end == null) null else rates.extraOf(shift, now),
             )
         }
+        // Days still to come may change, so like shifts they are not in the history yet.
+        val daysOff = database.daysOff().all().filter {
+            it.date in period && it.date <= LocalDate.now(clock.withZone(ZoneId.systemDefault())) &&
+                (placeKey == null || ShiftHistory.placeKey(it) == placeKey)
+        }
         return Report(
             period = period,
             shifts = if (includesPay) exported else exported.map { it.withoutPay() },
@@ -162,7 +169,10 @@ class ShiftExporter(
             firstDayOfWeek = Formats.of(context).firstDayOfWeek,
             now = now,
             includesPay = includesPay,
-            placeName = placeKey?.let { exported.firstOrNull()?.shift?.workplaceName },
+            placeName = placeKey?.let {
+                exported.firstOrNull()?.shift?.workplaceName ?: daysOff.firstOrNull()?.workplaceName
+            },
+            daysOff = daysOff,
         )
     }
 
@@ -188,7 +198,9 @@ class ShiftExporter(
             }
 
             ExportFormat.JSON -> { out ->
-                out.write(JsonExport.write(report.shifts, report.now).toByteArray())
+                out.write(JsonExport.write(
+                    report.shifts, report.now, report.daysOff, report.rates.takeIf { report.includesPay },
+                ).toByteArray())
             }
 
             ExportFormat.PLAN, ExportFormat.BACKUP -> error("Handled above")

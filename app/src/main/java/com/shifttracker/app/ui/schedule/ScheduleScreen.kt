@@ -1,5 +1,8 @@
 package com.shifttracker.app.ui.schedule
 
+import com.shifttracker.app.ui.common.OptionDialog
+import com.shifttracker.app.export.dayOffLabel
+import com.shifttracker.app.model.DayOff
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -25,7 +27,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -90,6 +91,7 @@ data class ScheduleState(
     /** Single shifts that are over without anything having been recorded. */
     val unanswered: List<PlannedShift>,
     val shared: SharedView,
+    val daysOff: Map<LocalDate, DayOff>,
 ) {
     val othersByDay: Map<LocalDate, List<CoworkerShift>> = shared.shifts.groupBy { it.date }
 
@@ -109,12 +111,12 @@ class ScheduleViewModel(private val app: AppContainer) : ViewModel() {
     val state = combine(
         app.workplaces.allSchedules,
         app.workplaces.all,
-        app.plans.all,
+        combine(app.plans.all, app.daysOff.all, ::Pair),
         app.database.shifts().observeAll(),
         app.shared.view,
-    ) { schedules, workplaces, planned, shifts, shared ->
+    ) { schedules, workplaces, (planned, daysOff), shifts, shared ->
         val overview = Plans.overview(planned, shifts, Instant.now(), ZoneId.systemDefault())
-        ScheduleState(schedules, planned, workplaces, overview.unanswered, shared)
+        ScheduleState(schedules, planned, workplaces, overview.unanswered, shared, daysOff.associateBy { it.date })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun deletePlan(id: Long) {
@@ -147,6 +149,8 @@ fun ScheduleScreen(
     var chosenDay by rememberSaveable { mutableStateOf<Long?>(null) }
     /** The weekly shift the user tapped, and on which day. */
     var tapped by remember { mutableStateOf<Occurrence?>(null) }
+    /** The day to add something to. */
+    var adding by remember { mutableStateOf<LocalDate?>(null) }
 
     val period = when (view) {
         View.WEEK -> Period.week(today.plusWeeks(stepsAhead), formats.firstDayOfWeek)
@@ -157,9 +161,14 @@ fun ScheduleScreen(
     val selected = chosenDay?.let(LocalDate::ofEpochDay)?.takeIf { it in period }
         ?: if (today in period) today else from
 
-    fun add(day: LocalDate) = open(Screen.PlanEditor(day = day.toEpochDay()))
+    fun addDayOff(day: LocalDate) = open(Screen.DayOffEditor(day = day.toEpochDay()))
+    fun add(day: LocalDate) {
+        // What was worked in the past belongs in the history, but sick days are often added later.
+        if (day < today) addDayOff(day) else adding = day
+    }
     fun edit(shift: Occurrence) {
-        if (shift.plannedId != null) open(Screen.PlanEditor(shift.plannedId)) else tapped = shift
+        if (shift.date < today) addDayOff(shift.date)
+        else if (shift.plannedId != null) open(Screen.PlanEditor(shift.plannedId)) else tapped = shift
     }
 
     ColumnPage(
@@ -173,8 +182,7 @@ fun ScheduleScreen(
             IconButton(
                 {
                     // In the month, the chosen day is the one the user is thinking of.
-                    if (view == View.MONTH && selected >= today) add(selected)
-                    else open(Screen.PlanEditor())
+                    adding = if (view == View.MONTH && selected >= today) selected else today.plusDays(1)
                 },
             ) {
                 Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add_shift))
@@ -199,7 +207,9 @@ fun ScheduleScreen(
                 primary = CardAction(stringResource(R.string.share_fix)) { open(Screen.ShareSchedule) },
             )
         }
-        if (state.workplaces.isEmpty() && state.planned.isEmpty() && !state.shared.isOn) {
+        if (state.workplaces.isEmpty() && state.planned.isEmpty() &&
+            state.daysOff.isEmpty() && !state.shared.isOn
+        ) {
             EmptyState(
                 icon = R.drawable.ic_calendar_month,
                 title = stringResource(R.string.workplace_first),
@@ -231,10 +241,10 @@ fun ScheduleScreen(
         val byDay = shifts.groupBy { it.date }
         val clashes = state.clashesIn(from, to, today)
         if (view == View.WEEK) {
-            DayList((0L..6L).map(from::plusDays), byDay, clashes, state, today, ::add, ::edit)
+            DayList((0L..6L).map(from::plusDays), byDay, clashes, state, today, ::add, ::edit, open)
         } else {
-            MonthGrid(from, byDay, clashes, state.othersByDay, today, selected) { chosenDay = it.toEpochDay() }
-            DayList(listOf(selected), byDay, clashes, state, today, ::add, ::edit)
+            MonthGrid(from, byDay, clashes, state.daysOff, state.othersByDay, today, selected) { chosenDay = it.toEpochDay() }
+            DayList(listOf(selected), byDay, clashes, state, today, ::add, ::edit, open)
         }
         Column(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(4.dp)) {
             if (clashes.isNotEmpty()) {
@@ -261,6 +271,13 @@ fun ScheduleScreen(
                 },
                 style = MaterialTheme.typography.titleMedium,
             )
+            val off = state.daysOff.keys.count { it in from..to }
+            if (off > 0) {
+                Text(
+                    pluralStringResource(R.plurals.days_off_count, off, off),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
             if (view == View.MONTH && state.shared.isOn) {
                 Text(
                     stringResource(R.string.share_dot_hint),
@@ -276,15 +293,30 @@ fun ScheduleScreen(
         }
     }
 
+    adding?.let { day ->
+        OptionDialog(
+            title = formats.day(day),
+            text = null,
+            options = listOf(
+                stringResource(R.string.add_shift) to { open(Screen.PlanEditor(day = day.toEpochDay())) },
+                stringResource(R.string.add_off_option) to { addDayOff(day) },
+            ),
+            onDismiss = { adding = null },
+        )
+    }
     tapped?.let { shift ->
         val id = shift.scheduleId ?: return@let
-        WeeklyShiftDialog(
-            shift = shift,
-            place = current?.nameOf(shift.workplaceId).orEmpty(),
-            onChangeDay = {
-                open(Screen.PlanEditor(day = shift.date.toEpochDay(), replaces = id))
-            },
-            onDayOff = {
+        // Only the user knows whether they mean this day or every week.
+        OptionDialog(
+            title = formats.day(shift.date),
+            text = formats.timeRange(shift.startTime, shift.endTime) + "\n" +
+                current?.nameOf(shift.workplaceId).orEmpty(),
+            options = listOf(
+                stringResource(R.string.change_this_day) to {
+                    open(Screen.PlanEditor(day = shift.date.toEpochDay(), replaces = id))
+                },
+                stringResource(R.string.add_off_option) to { addDayOff(shift.date) },
+                stringResource(R.string.take_day_off) to {
                 viewModel.setSkipped(id, shift.date, true)
                 scope.launch {
                     val result = snackbar.showSnackbar(
@@ -295,8 +327,9 @@ fun ScheduleScreen(
                         viewModel.setSkipped(id, shift.date, false)
                     }
                 }
-            },
-            onChangeAll = { open(Screen.ScheduleEditor(id)) },
+                },
+                stringResource(R.string.change_every_week) to { open(Screen.ScheduleEditor(id)) },
+            ),
             onDismiss = { tapped = null },
         )
     }
@@ -320,7 +353,7 @@ private fun ViewChoice(selected: View, onSelect: (View) -> Unit) {
     }
 }
 
-/** One line per shift, and one for each day off. Days that are over cannot be changed. */
+/** One line per shift, and one for each day without any. */
 @Composable
 private fun DayList(
     days: List<LocalDate>,
@@ -330,6 +363,7 @@ private fun DayList(
     today: LocalDate,
     onAdd: (LocalDate) -> Unit,
     onEdit: (Occurrence) -> Unit,
+    open: (Screen) -> Unit,
 ) {
     Surface(
         Modifier.fillMaxWidth(),
@@ -340,9 +374,11 @@ private fun DayList(
             days.forEachIndexed { index, day ->
                 if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.background)
                 val shifts = byDay[day].orEmpty()
-                val isOver = day < today
-                if (shifts.isEmpty()) {
-                    DayRow(day, today, null, null, false, if (isOver) null else ({ onAdd(day) }))
+                val dayOff = state.daysOff[day]
+                if (dayOff != null) {
+                    DayRow(day, today, null, null, false, dayOff) { open(Screen.DayOffEditor(dayOff.id)) }
+                } else if (shifts.isEmpty()) {
+                    DayRow(day, today, null, null, false) { onAdd(day) }
                 }
                 shifts.forEach { shift ->
                     DayRow(
@@ -352,7 +388,7 @@ private fun DayList(
                         // With a single workplace, its name on every row would only be noise.
                         place = state.nameOf(shift.workplaceId).takeIf { state.workplaces.size > 1 },
                         collides = shift in clashes,
-                        onClick = if (isOver) null else ({ onEdit(shift) }),
+                        onClick = { onEdit(shift) },
                     )
                 }
                 state.othersByDay[day].orEmpty().forEach { CoworkerRow(it) }
@@ -361,7 +397,7 @@ private fun DayList(
     }
 }
 
-/** @param shift null for a day off. */
+/** @param shift null for a day without one. [dayOff] says if it is more than just free. */
 @Composable
 private fun DayRow(
     day: LocalDate,
@@ -369,14 +405,15 @@ private fun DayRow(
     shift: Occurrence?,
     place: String?,
     collides: Boolean,
-    onClick: (() -> Unit)?,
+    dayOff: DayOff? = null,
+    onClick: () -> Unit,
 ) {
     val formats = LocalFormats.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .clickable(onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .heightIn(min = 52.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -390,7 +427,16 @@ private fun DayRow(
             fontWeight = if (day == today) FontWeight.Bold else FontWeight.Normal,
             style = MaterialTheme.typography.bodyLarge,
         )
-        if (shift == null) {
+        if (dayOff != null) {
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    stringResource(dayOffLabel(dayOff.kind)),
+                    color = MaterialTheme.colorScheme.tertiary,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(paidText(dayOff), color = muted, style = MaterialTheme.typography.bodyMedium)
+            }
+        } else if (shift == null) {
             Text(
                 stringResource(R.string.day_off),
                 color = muted,
@@ -417,6 +463,12 @@ private fun DayRow(
         }
     }
 }
+
+/** "8 h paid" */
+@Composable
+fun paidText(day: DayOff): String =
+    if (day.paidMinutes == 0) stringResource(R.string.off_unpaid)
+    else stringResource(R.string.off_paid, LocalFormats.current.duration(day.paid))
 
 /** A shift of somebody else. Only they can change it. */
 @Composable
@@ -452,6 +504,7 @@ private fun MonthGrid(
     firstDay: LocalDate,
     byDay: Map<LocalDate, List<Occurrence>>,
     clashes: Set<Occurrence>,
+    daysOff: Map<LocalDate, DayOff>,
     others: Map<LocalDate, List<CoworkerShift>>,
     today: LocalDate,
     selected: LocalDate,
@@ -493,6 +546,7 @@ private fun MonthGrid(
                         val collides = shifts.any { it in clashes }
                         val theirs = others[day].orEmpty().joinToString("") { ". " + it.title }
                         val shape = MaterialTheme.shapes.small
+                        val dayOff = daysOff[day]?.let { stringResource(dayOffLabel(it.kind)) }
                         Box(
                             Modifier
                                 .weight(1f)
@@ -500,8 +554,9 @@ private fun MonthGrid(
                                 .clip(shape)
                                 .background(
                                     when {
-                                        shifts.isEmpty() -> Color.Transparent
                                         collides -> scheme.errorContainer
+                                        dayOff != null -> scheme.tertiaryContainer
+                                        shifts.isEmpty() -> Color.Transparent
                                         else -> scheme.secondaryContainer
                                     },
                                 )
@@ -511,7 +566,8 @@ private fun MonthGrid(
                                 )
                                 .selectable(day == selected) { onSelect(day) }
                                 .semantics {
-                                    contentDescription = formats.day(day) + ": " + hours.ifEmpty { off } +
+                                    contentDescription = formats.day(day) + ": " +
+                                        listOfNotNull(dayOff, hours.ifEmpty { null }).joinToString().ifEmpty { off } +
                                         (if (collides) ". $overlaps" else "") + theirs
                                 },
                             Alignment.Center,
@@ -521,6 +577,7 @@ private fun MonthGrid(
                                 Modifier.clearAndSetSemantics {},
                                 color = when {
                                     collides -> scheme.onErrorContainer
+                                    dayOff != null -> scheme.onTertiaryContainer
                                     shifts.isNotEmpty() -> scheme.onSecondaryContainer
                                     day < today -> scheme.onSurfaceVariant
                                     else -> scheme.onSurface
@@ -544,48 +601,4 @@ private fun MonthGrid(
             }
         }
     }
-}
-
-/** A weekly shift was tapped on one day. Only the user knows whether they mean that day or all. */
-@Composable
-private fun WeeklyShiftDialog(
-    shift: Occurrence,
-    place: String,
-    onChangeDay: () -> Unit,
-    onDayOff: () -> Unit,
-    onChangeAll: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val formats = LocalFormats.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(formats.day(shift.date)) },
-        text = {
-            Column {
-                Text(
-                    formats.timeRange(shift.startTime, shift.endTime) + "\n" + place,
-                    Modifier.padding(bottom = 12.dp),
-                )
-                listOf(
-                    R.string.change_this_day to onChangeDay,
-                    R.string.take_day_off to onDayOff,
-                    R.string.change_every_week to onChangeAll,
-                ).forEach { (label, action) ->
-                    Text(
-                        stringResource(label),
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onDismiss()
-                                action()
-                            }
-                            .padding(vertical = 14.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-            }
-        },
-        confirmButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
 }

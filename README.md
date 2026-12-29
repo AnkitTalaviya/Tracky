@@ -70,6 +70,13 @@ Tap a day to add a shift, or to change one.
 
 - A shift takes place once, or every week on the days you choose, for good or until the end of a month.
 - For a weekly shift, you can change or take off a single day without touching the other weeks.
+- **Vacation, sick days and public holidays** are entered the same way: tap a day, or **+**, and choose
+  the days and the paid hours. Weekly shifts do not count on these days, and are back if you delete the
+  entry.
+
+**Settings > Show my shifts in Google Calendar** also puts the schedule for the next 3 months into your
+own Google calendar. The app writes it there and never reads or changes your other events. Change shifts in
+the app: what you change in Google Calendar is put back.
 
 **Plan with a co-worker** (the people icon) shows both your shifts in one schedule, through a Google
 calendar you share. One of you creates it at calendar.google.com and lets the other make changes to
@@ -85,6 +92,12 @@ A shift that takes place once also has these features:
 - It counts as scheduled for automatic tracking.
 - If it passes without a recorded shift, the app asks whether you worked it. It never assumes so.
 
+## Language
+
+The app is in English and German and follows the phone. On Android 13 and later, **Settings > Language**
+sets it for this app alone. The currency and the first day of the week stay those of the phone's region.
+CSV and JSON files keep English headings in every language, so that other programs can rely on them.
+
 ## Widget
 
 **Settings > Add to home screen** adds a widget that clocks in and out. It starts at the workplace you
@@ -99,13 +112,23 @@ otherwise.
 When you edit a shift, you can add an unpaid break, and extra pay as a percentage or an amount, for
 example for a holiday. Pay is hours worked times hourly rate, plus extra pay, before tax.
 
+Two things in **Settings > Pay** are optional:
+
+- **Automatic extra pay** adds a percentage for night work, Sundays or overtime to every shift. If two
+  apply to the same hour, both are added.
+- **Pay period** is the time one payslip covers, such as every 2 weeks or from the 16th to the 15th. Home
+  and History then add up that period instead of the calendar month.
+
 ## History
 
-**History** lists one shift per row with its hours and pay. Choose a week, a month or everything, pick
+**History** lists one shift per row with its hours and pay. Choose a week, a month, a year or everything, pick
 one workplace or all of them, and tap **Newest first** to turn the order around. With one workplace
 chosen, the shifts become a table of date, hours and pay with the total below. Tap **Date** to sort it.
 The totals always match the shifts shown, and the share button starts with the same period and
 workplace.
+
+The magnifier searches the workplaces, notes and dates of all time. Vacation, sick days and public
+holidays are listed with their pay, but apart from the hours worked.
 
 ## Export, back up and restore
 
@@ -115,7 +138,7 @@ workplace.
   every change. Android's file picker asks once where to put it. The Drive app does the upload, so
   there is no extra login and no cost. **Restore a backup** can open that file on another phone.
 - **Backup:** **Settings > Save a backup** writes everything you recorded and set up for work to one
-  file: shifts, workplaces, schedules, planned shifts and rates. A shift that is still running and the
+  file: shifts, days off, workplaces, schedules, planned shifts and rates. A shift that is still running and the
   tracking settings are not in it. Keep the file somewhere other than the phone. The app reminds you
   once a month if there are new shifts.
 - **Restore a backup** adds what is missing and deletes nothing, but it replaces the usual hourly rate
@@ -157,6 +180,8 @@ Google Maps next to the app, because an idle emulator never looks for its locati
 | Reminder | Add a shift to the schedule 10 minutes ahead with an alarm 5 minutes before, and lock the phone. | The alarm rings on time, and **Stop** silences it. |
 | Pay | Set an hourly rate of 20 and add a past shift of 3 hours. | History shows 60.00 for it. |
 | Extra pay | Edit that shift and add 25 percent extra. | The editor and History show 75.00, of which 15.00 is extra. |
+| Day off | In **Schedule**, tap yesterday and save a sick day with 8 paid hours. | History lists it, with 8 hours of pay and no hours worked. |
+| Automatic extra pay | Turn on Sunday work with 50 percent, without keeping earlier pay. | Shifts on a Sunday show the extra pay. |
 | Workplace filter | In **History**, choose one workplace. | Only its shifts are listed, and the totals change with them. |
 | Backup | Save a backup, then restore it on another phone, or here after **Delete all data**. | Shifts, workplaces, schedules, planned shifts and rates are back. |
 | Google Drive backup | Turn it on, choose Drive, then add a shift and wait a minute. | The file in Drive shows a new time, and **Restore a backup** can read it. |
@@ -190,8 +215,8 @@ Try it for a few working days and compare it with your real times before relying
 ## Tests
 
 ```
-./gradlew testDebugUnitTest              # schedules, history, pay and export rules, no device needed
-./gradlew connectedDebugAndroidTest      # tracking, database, reminders and import, needs a device
+./gradlew testDebugUnitTest              # rules, exports, random schedules and damaged files, no device needed
+./gradlew connectedDebugAndroidTest      # tracking, database, backup, security and screens. ERASES the app on the device
 ./gradlew lintDebug
 ```
 
@@ -230,6 +255,7 @@ The app uses the internet only when you open the map or search on it. The map co
 Searches go to [Photon](https://photon.komoot.io), which also gets the rough position of the map. If it
 finds nothing, the phone's address service, usually Google's, is asked. Your shifts and pay are never part of that.
 
+If you show your shifts in Google Calendar, workplace names and coming shift times go into that calendar.
 If you plan with a co-worker, your name, workplace names and coming shift times go into the calendar
 you chose, which your calendar account synchronises. Pay, notes and recorded shifts do not.
 

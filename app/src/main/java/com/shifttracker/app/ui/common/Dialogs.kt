@@ -1,5 +1,6 @@
 package com.shifttracker.app.ui.common
 
+import androidx.compose.foundation.clickable
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -91,6 +92,40 @@ fun <T> ChoiceDialog(
                             style = MaterialTheme.typography.bodyLarge,
                         )
                     }
+                }
+            }
+        },
+        confirmButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Asks what to do. Each option is a line of its own, large enough to hit easily. */
+@Composable
+fun OptionDialog(
+    title: String,
+    text: String?,
+    options: List<Pair<String, () -> Unit>>,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (text != null) Text(text, Modifier.padding(bottom = 12.dp))
+                options.forEach { (label, action) ->
+                    Text(
+                        label,
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button) {
+                                onDismiss()
+                                action()
+                            }
+                            .padding(vertical = 14.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
                 }
             }
         },

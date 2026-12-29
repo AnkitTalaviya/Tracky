@@ -44,7 +44,7 @@ class ClockWidget : AppWidgetProvider() {
         val now = Instant.now()
         val database = app.database
         val next = ScheduleCalendar.currentOrNext(
-            database.schedules().all(),
+            database.weeklyShifts(),
             now,
             ZoneId.systemDefault(),
             database.plannedShifts().all(),

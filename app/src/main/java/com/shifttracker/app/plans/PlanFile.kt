@@ -1,8 +1,12 @@
 package com.shifttracker.app.plans
 
 import com.shifttracker.app.domain.Money
+import com.shifttracker.app.domain.PayPeriod
+import com.shifttracker.app.domain.PayRules
 import com.shifttracker.app.domain.PaySettings
 import com.shifttracker.app.model.ChangeKind
+import com.shifttracker.app.model.DayOff
+import com.shifttracker.app.model.DayOffKind
 import com.shifttracker.app.model.PlannedShift
 import com.shifttracker.app.model.ReminderKind
 import com.shifttracker.app.model.Schedule
@@ -34,9 +38,11 @@ data class PlanContents(
     val planned: List<PlannedShift>,
     /** The recorded shifts, if this is a full backup. Null for schedule and pay alone. */
     val shifts: List<SavedShift>? = null,
+    val daysOff: List<DayOff> = emptyList(),
 ) {
     val hasRates: Boolean
-        get() = pay.hourlyRate != null || workplaces.any { it.hourlyRate != null }
+        get() = pay.hourlyRate != null || workplaces.any { it.hourlyRate != null } ||
+            !pay.rules.isOff || pay.period.isCustom
 }
 
 /** The file is not a plan of this app, is damaged, or holds impossible values. */
@@ -55,12 +61,15 @@ object PlanFile {
     private const val FORMAT = "shift-tracker-plan"
     private const val BACKUP_FORMAT = "shift-tracker-backup"
     private const val VERSION = 1
-    private const val LONGEST_NAME = 200
-    private const val LONGEST_NOTE = 10_000
+    /** The editors stop here too. Longer texts from older versions are cut when written. */
+    const val LONGEST_NAME = 200
+    const val LONGEST_NOTE = 10_000
     private const val MOST_ENTRIES = 5_000
     private const val MOST_SHIFTS = 50_000
     private val POSSIBLE_TIMES =
         Instant.parse("1970-01-01T00:00:00Z")..Instant.parse("2200-01-01T00:00:00Z")
+    /** Days far outside these would break the calculations that turn them into moments. */
+    private val POSSIBLE_DATES = LocalDate.of(1970, 1, 1)..LocalDate.of(2200, 1, 1)
     private const val MINUTES_PER_DAY = 24 * 60
     const val LONGEST_REMINDER_MINUTES = 30 * MINUTES_PER_DAY
 
@@ -79,7 +88,7 @@ object PlanFile {
             hourlyRate = contents.pay.hourlyRate?.let(::rate),
             workplaces = contents.workplaces.map {
                 WorkplaceRecord(
-                    it.id, it.name, it.latitude, it.longitude, it.radiusMeters,
+                    it.id, it.name.take(LONGEST_NAME), it.latitude, it.longitude, it.radiusMeters,
                     it.hourlyRate?.let(::rate),
                 )
             },
@@ -102,12 +111,20 @@ object PlanFile {
                     it.date.toString(),
                     it.startTime.toString(),
                     it.endTime.toString(),
-                    it.notes,
+                    it.notes.take(LONGEST_NOTE),
                     it.reminderMinutes,
                     it.reminderKind.name.lowercase(Locale.ROOT),
                 )
             },
             shifts = contents.shifts?.map(::record),
+            daysOff = contents.daysOff.map {
+                DayOffRecord(
+                    it.date.toString(), it.kind.name.lowercase(Locale.ROOT), it.paidMinutes,
+                    it.workplaceId, it.workplaceName?.take(LONGEST_NAME), it.hourlyRate?.let(::rate), it.batch,
+                )
+            },
+            extraPayRules = contents.pay.rules.toText(),
+            payPeriod = contents.pay.period.toText(),
         ),
     )
 
@@ -115,16 +132,17 @@ object PlanFile {
         val shift = saved.shift
         return ShiftRecord(
             workplaceId = shift.workplaceId,
-            workplace = shift.workplaceName,
+            workplace = shift.workplaceName?.take(LONGEST_NAME),
             timeZone = shift.zone.id,
             start = record(shift.start),
             end = shift.end?.let(::record),
             scheduledEnd = shift.scheduledEnd?.toString(),
-            notes = shift.notes,
+            notes = shift.notes.take(LONGEST_NOTE),
             hourlyRate = shift.hourlyRate?.let(::rate),
             breakMinutes = shift.breakMinutes,
             extraPercent = shift.extraPercent?.let(::rate),
             extraAmount = shift.extraAmount?.let(::rate),
+            extraPayRules = shift.payRules?.toText(),
             changes = saved.changes.map {
                 ChangeRecord(
                     it.changedAt.toString(),
@@ -154,6 +172,7 @@ object PlanFile {
         check(file.format == if (file.shifts == null) FORMAT else BACKUP_FORMAT) { "Unknown format" }
         check(file.version == VERSION) { "Unknown version ${file.version}" }
         val count = file.workplaces.size + file.schedules.size + file.plannedShifts.size
+        check(file.daysOff.size <= MOST_SHIFTS) { "Too many days off" }
         check(count <= MOST_ENTRIES) { "Too many entries" }
         check(file.shifts.orEmpty().size <= MOST_SHIFTS) { "Too many shifts" }
         return try {
@@ -173,6 +192,10 @@ object PlanFile {
             pay = PaySettings(
                 hourlyRate = file.hourlyRate?.let(::readRate),
                 currency = Currency.getInstance(file.currency),
+                rules = file.extraPayRules?.let(::rules) ?: PayRules.OFF,
+                period = file.payPeriod?.let {
+                    PayPeriod.parse(it) ?: throw PlanFileException("Invalid pay period")
+                } ?: PayPeriod(),
             ),
             workplaces = workplaces,
             schedules = file.schedules.map { record ->
@@ -187,6 +210,29 @@ object PlanFile {
                 check(record.workplaceId == null || record.workplaceId in ids) { "Unknown workplace" }
                 saved(record)
             },
+            daysOff = file.daysOff.map { record ->
+                check(record.workplaceId == null || record.workplaceId in ids) { "Unknown workplace" }
+                dayOff(record)
+            }.also { days ->
+                check(days.distinctBy { it.date }.size == days.size) { "Two entries for one day off" }
+            },
+        )
+    }
+
+    private fun rules(text: String): PayRules =
+        PayRules.parse(text) ?: throw PlanFileException("Invalid rules for extra pay")
+
+    private fun dayOff(record: DayOffRecord): DayOff {
+        check(record.paidMinutes in 0..MINUTES_PER_DAY) { "Invalid paid time" }
+        check((record.workplace?.length ?: 0) <= LONGEST_NAME) { "Invalid name" }
+        return DayOff(
+            date = date(record.date),
+            kind = DayOffKind.valueOf(record.kind.uppercase(Locale.ROOT)),
+            paidMinutes = record.paidMinutes,
+            workplaceId = record.workplaceId,
+            workplaceName = record.workplace,
+            hourlyRate = record.hourlyRate?.let(::readRate),
+            batch = record.batch,
         )
     }
 
@@ -212,6 +258,7 @@ object PlanFile {
                 breakMinutes = record.breakMinutes,
                 extraPercent = record.extraPercent?.let(::readRate),
                 extraAmount = record.extraAmount?.let(::readRate),
+                payRules = record.extraPayRules?.let(::rules),
             ),
             record.changes.map(::change),
         )
@@ -242,6 +289,9 @@ object PlanFile {
 
     private fun instant(text: String): Instant = Instant.parse(text)
         .also { check(it in POSSIBLE_TIMES) { "Impossible time" } }
+
+    private fun date(text: String): LocalDate = LocalDate.parse(text)
+        .also { check(it in POSSIBLE_DATES) { "Impossible date" } }
 
     private fun workplace(record: WorkplaceRecord): Workplace {
         check(record.id > 0) { "Invalid ID" }
@@ -275,9 +325,9 @@ object PlanFile {
             endTime = time(record.end),
             windowBeforeMinutes = record.windowBeforeMinutes,
             windowAfterMinutes = record.windowAfterMinutes,
-            firstDate = record.firstDate?.let(LocalDate::parse),
-            lastDate = record.lastDate?.let(LocalDate::parse),
-            skippedDates = record.skippedDates.map(LocalDate::parse).toSet(),
+            firstDate = record.firstDate?.let(::date),
+            lastDate = record.lastDate?.let(::date),
+            skippedDates = record.skippedDates.map(::date).toSet(),
         )
     }
 
@@ -289,7 +339,7 @@ object PlanFile {
         ) { "Invalid reminder" }
         return PlannedShift(
             workplaceId = record.workplaceId,
-            date = LocalDate.parse(record.date),
+            date = date(record.date),
             startTime = time(record.start),
             endTime = time(record.end),
             notes = record.notes,
@@ -323,6 +373,22 @@ object PlanFile {
         val plannedShifts: List<PlannedRecord> = emptyList(),
         /** Only in a backup. */
         val shifts: List<ShiftRecord>? = null,
+        val daysOff: List<DayOffRecord> = emptyList(),
+        /** Written as [PayRules.toText] and [PayPeriod.toText] do. */
+        val extraPayRules: String? = null,
+        val payPeriod: String? = null,
+    )
+
+    @Serializable
+    private data class DayOffRecord(
+        val date: String,
+        val kind: String,
+        val paidMinutes: Int,
+        val workplaceId: Long? = null,
+        val workplace: String? = null,
+        val hourlyRate: String? = null,
+        /** The same for days entered together. */
+        val batch: Long = 0,
     )
 
     @Serializable
@@ -338,6 +404,7 @@ object PlanFile {
         val breakMinutes: Int = 0,
         val extraPercent: String? = null,
         val extraAmount: String? = null,
+        val extraPayRules: String? = null,
         val changes: List<ChangeRecord> = emptyList(),
     )
 

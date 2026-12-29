@@ -1,5 +1,7 @@
 package com.shifttracker.app.ui
 
+import com.shifttracker.app.ui.settings.ExtraPayScreen
+import com.shifttracker.app.ui.schedule.DayOffEditorScreen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
@@ -111,6 +113,10 @@ private fun Navigator.entries(): List<NavEntry<NavKey>> {
                 ::back,
             )
         }
+        entry<Screen.DayOffEditor> {
+            DayOffEditorScreen(it.id, it.day?.let(LocalDate::ofEpochDay), onClose = ::back)
+        }
+        entry<Screen.ExtraPay> { ExtraPayScreen(onClose = ::back) }
         entry<Screen.ShareSchedule> { ShareScreen(onClose = ::back) }
         entry<Screen.Export> {
             val period = Period(it.fromDay?.let(LocalDate::ofEpochDay), it.toDay?.let(LocalDate::ofEpochDay))

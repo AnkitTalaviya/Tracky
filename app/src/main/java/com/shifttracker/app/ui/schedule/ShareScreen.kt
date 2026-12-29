@@ -68,6 +68,9 @@ class ShareViewModel(private val app: AppContainer) : ViewModel() {
     }
 }
 
+/** It is repeated in front of every shift in the calendar. */
+private const val LONGEST_SHARED_NAME = 50
+
 /** Sets up a calendar shared with a co-worker, in which both see each other's shifts. */
 @Composable
 fun ShareScreen(onClose: () -> Unit, viewModel: ShareViewModel = appViewModel(::ShareViewModel)) {
@@ -131,7 +134,7 @@ private fun ConnectForm(calendars: List<CalendarChoice>, viewModel: ShareViewMod
     )
     OutlinedTextField(
         value = typed,
-        onValueChange = { typed = it },
+        onValueChange = { typed = it.take(LONGEST_SHARED_NAME) },
         label = { Text(stringResource(R.string.share_your_name)) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),

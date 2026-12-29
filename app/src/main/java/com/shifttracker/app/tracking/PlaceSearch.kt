@@ -1,6 +1,7 @@
 package com.shifttracker.app.tracking
 
 import android.content.Context
+import com.shifttracker.app.format.AppLanguage
 import android.location.Address
 import android.location.Geocoder
 import android.os.Build
@@ -49,7 +50,7 @@ class PlaceSearch(private val context: Context) {
         val phone = context.getSystemService<TelephonyManager>()
         val code = phone?.networkCountryIso?.ifBlank { null }
             ?: phone?.simCountryIso?.ifBlank { null }
-            ?: Locale.getDefault().country
+            ?: AppLanguage.phoneLocale(context).country
         val name = try {
             Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.ENGLISH)
         } catch (_: IllformedLocaleException) {

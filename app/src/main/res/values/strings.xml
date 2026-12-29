@@ -29,6 +29,7 @@
     <string name="duration_minutes">%1$d min</string>
     <string name="duration_hours">%1$d h</string>
     <string name="duration_hours_minutes">%1$d h %2$d min</string>
+    <string name="percent_value">%1$s%%</string>
     <plurals name="hours">
         <item quantity="one">%d hour</item>
         <item quantity="other">%d hours</item>
@@ -173,6 +174,18 @@
     <string name="clash_change">Change it</string>
     <string name="save_anyway">Save anyway</string>
     <string name="schedule_clashes">Shifts collide on %1$s</string>
+    <string name="own_calendar_section">Google Calendar</string>
+    <string name="own_calendar">Show my shifts in Google Calendar</string>
+    <string name="own_calendar_off">Adds your schedule for the next 3 months and keeps it up to date</string>
+    <string name="own_calendar_on">On for %1$s. Change shifts here, not in Google Calendar.</string>
+    <string name="own_calendar_paused">Not working: the app can no longer use this calendar. Turn it off and on again.</string>
+    <string name="own_calendar_choose">Which Google account?</string>
+    <string name="own_calendar_started">Your shifts are now in the calendar of %1$s</string>
+    <string name="own_calendar_stopped">Your coming shifts were removed from Google Calendar</string>
+    <string name="own_calendar_no_access">Without calendar access, your shifts cannot be shown there</string>
+    <string name="own_calendar_none">No Google Calendar found on this phone. Open the Google Calendar app once and try again.</string>
+    <string name="own_calendar_event">Shift</string>
+    <string name="calendar_event_note">Added by Shift Tracker. Change it in the app, because changes here are overwritten.</string>
     <string name="share_schedule">Plan with a co-worker</string>
     <string name="share_intro">You and your co-worker use one shared Google calendar. Each of you adds your own shifts here and sees the other\'s. It is free.</string>
     <string name="share_step_create">1. Make a shared calendar</string>
@@ -205,9 +218,9 @@
     <string name="share_coworker">Co-worker</string>
     <string name="share_all_day">All day</string>
     <string name="share_dot_hint">● Your co-worker works</string>
-    <string name="schedule_hint">Tap a day to add or change a shift.</string>
+    <string name="schedule_hint">Tap a day to add a shift, vacation or a sick day.</string>
     <string name="change_this_day">Change only this day</string>
-    <string name="take_day_off">Take this day off</string>
+    <string name="take_day_off">No shift on this day</string>
     <string name="change_every_week">Change every week</string>
     <string name="day_taken_off">%1$s is off</string>
     <string name="workdays">Workdays</string>
@@ -291,6 +304,7 @@
     <string name="appearance_system">Same as phone</string>
     <string name="appearance_light">Light</string>
     <string name="appearance_dark">Dark</string>
+    <string name="language">Language</string>
     <string name="your_data">Your data</string>
     <string name="export_failed">The file could not be saved. Try another folder.</string>
     <string name="erase_all">Delete all data</string>
@@ -336,7 +350,7 @@
     <string name="info_estimates">Estimates and corrections</string>
     <string name="info_estimates_text">Times from location events are marked as location-based estimates, also when they are rounded. You can correct any time. The exact event times stay visible in the shift.\n\nIf the app does not know when you left, it asks instead of guessing. If you never answer whether a shift ended and come back more than 4 hours later, it is saved with the suggested end and marked for you to check.</string>
     <string name="info_privacy">What is stored</string>
-    <string name="info_privacy_text">Your workplaces with their coordinates, schedules, hourly rates, shifts, and a log of arrivals and departures that is kept for 60 days. The log contains no positions.\n\nAll of this stays on this phone unless you send or save an export, back up to Google Drive, or plan with a co-worker. A Google Drive backup holds everything except the log and goes to your own Drive, through the Drive app. If you plan with a co-worker, your name, workplace names and coming shift times go into the calendar you chose. The app itself uses the internet only while you pick a workplace on the map. OpenFreeMap then receives the part of the map you look at. The search service Photon receives what you search for and roughly where the map is. If it finds nothing, your phone’s address service, usually Google’s, is asked. To open the map where you are, the app reads your position once and does not save it.\n\nAndroid’s own backup leaves the app out, so turn on Google Drive backup or save a backup in Settings before you change phones. You can delete everything in Settings.</string>
+    <string name="info_privacy_text">Your workplaces with their coordinates, schedules, hourly rates, shifts, and a log of arrivals and departures that is kept for 60 days. The log contains no positions.\n\nAll of this stays on this phone unless you send or save an export, back up to Google Drive, show your shifts in Google Calendar, or plan with a co-worker. Google Calendar then holds workplace names and coming shift times. A Google Drive backup holds everything except the log and goes to your own Drive, through the Drive app. If you plan with a co-worker, your name, workplace names and coming shift times go into the calendar you chose. The app itself uses the internet only while you pick a workplace on the map. OpenFreeMap then receives the part of the map you look at. The search service Photon receives what you search for and roughly where the map is. If it finds nothing, your phone’s address service, usually Google’s, is asked. To open the map where you are, the app reads your position once and does not save it.\n\nAndroid’s own backup leaves the app out, so turn on Google Drive backup or save a backup in Settings before you change phones. You can delete everything in Settings.</string>
 
     <!-- Tracking log -->
     <string name="tracking_log">Tracking log</string>
@@ -478,7 +492,7 @@
     <string name="rate_not_set">Empty: pay is not calculated</string>
     <string name="rate_none">Leave empty if you do not want pay to be calculated</string>
     <string name="keep_earlier_pay">Keep the pay of shifts already recorded</string>
-    <string name="pay_note">Pay is hours worked times hourly rate, plus extra pay, before tax. Unpaid breaks are taken off.</string>
+    <string name="pay_note">Pay is hours worked times hourly rate, plus extra pay and paid days off, before tax. Unpaid breaks are taken off.</string>
     <string name="change_rate">Hourly rate changed</string>
     <string name="change_break">Unpaid break changed</string>
     <string name="change_extra">Extra pay changed</string>
@@ -576,6 +590,7 @@
     <string name="drive_started">Google Drive backup is on</string>
     <string name="drive_stopped">Google Drive backup is off. The file stays in Drive.</string>
     <string name="drive_wrong_place">That was not Google Drive. Try again, open the menu at the top and choose Drive.</string>
+    <string name="drive_other_shifts">This file holds shifts that are not on this phone. Restore it first, or save under a new name.</string>
     <string name="drive_not_started">Could not save to Google Drive. Check the Drive app and try again.</string>
     <string name="backup_save">Save a backup</string>
     <string name="backup_last">All shifts, workplaces, schedules and pay. Last saved: %1$s</string>
@@ -607,7 +622,7 @@
         <item quantity="one">%d single upcoming shift</item>
         <item quantity="other">%d single upcoming shifts</item>
     </plurals>
-    <string name="import_rates">The hourly rates and the currency, %1$s, are taken from the file. Shifts already recorded keep their hourly rate.</string>
+    <string name="import_rates">The hourly rates, extra pay rules, pay period and currency, %1$s, are taken from the file. Shifts already recorded keep their pay.</string>
     <string name="import_keeps">Nothing on this phone is deleted.</string>
     <string name="import_done">Imported</string>
     <string name="import_nothing">Everything in this file is already on this phone</string>
@@ -633,4 +648,72 @@
     <string name="map_failed">The map could not be loaded</string>
     <string name="map_failed_text">Check your internet connection. If you are at work, you can use your current location instead.</string>
     <string name="map_credit" translatable="false">OpenFreeMap © OpenMapTiles © OpenStreetMap contributors</string>
+
+    <!-- Days off, automatic extra pay, pay period and search -->
+    <string name="add_day_off">Add day off</string>
+    <string name="edit_day_off">Edit day off</string>
+    <string name="delete_day_off">Delete day off</string>
+    <string name="delete_day_off_title">Delete this day off?</string>
+    <string name="delete_day_off_text">Your weekly shifts on that day count again.</string>
+    <string name="delete_this_day">Only %1$s</string>
+    <string name="add_off_option">Vacation, sick day or public holiday</string>
+    <string name="off_vacation">Vacation</string>
+    <string name="off_sick">Sick</string>
+    <string name="off_holiday">Public holiday</string>
+    <string name="off_first_day">First day</string>
+    <string name="off_last_day">Last day</string>
+    <string name="off_paid_hours">Paid hours per day</string>
+    <string name="off_unpaid">Not paid</string>
+    <string name="off_paid">%1$s paid</string>
+    <string name="off_counted">Only days on which you would work are counted: days with a shift in your schedule, or Monday to Friday if there are none.</string>
+    <string name="off_hint">Your weekly shifts do not count on these days. In your history, days off are listed separately from hours worked.</string>
+    <string name="days_off">Days off</string>
+    <string name="auto_extra">Automatic extra pay</string>
+    <string name="auto_extra_off">Off</string>
+    <string name="auto_extra_intro">Turn on what your employer pays extra. The app then adds it to your shifts by itself.</string>
+    <string name="auto_extra_note">If two of these apply at the same time, both are added. You can still add extra pay to a single shift by hand.</string>
+    <string name="auto_extra_line">%1$s, %2$s, +%3$s</string>
+    <string name="extra_night">Night work</string>
+    <string name="extra_night_text">For the hours between two times</string>
+    <string name="extra_sunday">Sunday work</string>
+    <string name="extra_sunday_text">For all hours on a Sunday</string>
+    <string name="extra_overtime">Overtime</string>
+    <string name="extra_overtime_text">For the hours after a full working day</string>
+    <string name="overtime_after">Overtime starts after</string>
+    <string name="percent_hint">For example 25</string>
+    <string name="use_current_rules">Use the extra pay rules from Settings</string>
+    <string name="pay_period">Pay period</string>
+    <string name="period_calendar_month">Calendar month</string>
+    <string name="period_month">Monthly, from another day</string>
+    <string name="period_week">Every week</string>
+    <string name="period_two_weeks">Every 2 weeks</string>
+    <string name="period_four_weeks">Every 4 weeks</string>
+    <string name="period_first_day">First day of a pay period</string>
+    <string name="period_now">Current period: %1$s</string>
+    <string name="this_pay_period">This pay period</string>
+    <string name="last_pay_period">Last pay period</string>
+    <string name="span_pay_period">Payslip</string>
+    <string name="span_year">Year</string>
+    <string name="this_year">This year</string>
+    <string name="last_year">Last year</string>
+    <string name="search">Search</string>
+    <string name="search_close">Close search</string>
+    <string name="search_hint">Workplace, note or date</string>
+    <string name="search_empty">Nothing found</string>
+    <plurals name="days_off_count">
+        <item quantity="one">%d day off</item>
+        <item quantity="other">%d days off</item>
+    </plurals>
+    <plurals name="delete_all_days">
+        <item quantity="one">All %d day of this entry</item>
+        <item quantity="other">All %d days of this entry</item>
+    </plurals>
+    <plurals name="off_removes_shifts">
+        <item quantity="one">%d single shift on these days is removed from your schedule.</item>
+        <item quantity="other">%d single shifts on these days are removed from your schedule.</item>
+    </plurals>
+    <plurals name="off_also_worked">
+        <item quantity="one">You already worked on one of the chosen days. The shift and the day off are both paid.</item>
+        <item quantity="other">You already worked on %d of these days. The shifts and the days off are both paid.</item>
+    </plurals>
 </resources>

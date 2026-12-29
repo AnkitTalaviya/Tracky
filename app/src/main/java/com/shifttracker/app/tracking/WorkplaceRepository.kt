@@ -8,8 +8,10 @@ import com.shifttracker.app.model.Presence
 import com.shifttracker.app.model.Schedule
 import com.shifttracker.app.model.Workplace
 import com.shifttracker.app.model.WorkplaceMonitoring
+import com.shifttracker.app.model.without
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
@@ -25,7 +27,10 @@ class WorkplaceRepository(
     private val schedules = database.schedules()
 
     val all: Flow<List<Workplace>> = workplaces.observeAll()
-    val allSchedules: Flow<List<Schedule>> = schedules.observeAll()
+
+    /** The weekly shifts as they take place, without days off. To edit one, use [schedule]. */
+    val allSchedules: Flow<List<Schedule>> =
+        combine(schedules.observeAll(), database.daysOff().observeAll()) { weekly, off -> weekly.without(off) }
 
     suspend fun workplace(id: Long): Workplace? = workplaces.get(id)
 
@@ -51,10 +56,12 @@ class WorkplaceRepository(
                 workplaces.update(workplace)
                 if (previous.name != workplace.name) {
                     database.shifts().renameWorkplace(workplace.id, workplace.name)
+                    database.daysOff().renameWorkplace(workplace.id, workplace.name)
                 }
                 val oldRate = previous.hourlyRate ?: standard
                 if (keepEarlierPay && previous.hourlyRate != workplace.hourlyRate && oldRate != null) {
                     database.shifts().keepRateAtWorkplace(workplace.id, oldRate)
+                    database.daysOff().keepRateAtWorkplace(workplace.id, oldRate, LocalDate.now())
                 }
                 workplace.id
             }
@@ -91,7 +98,10 @@ class WorkplaceRepository(
     suspend fun delete(id: Long) {
         trackingSync.forget(id)
         // The rate goes with the workplace, but what was earned there must not change.
-        workplaces.get(id)?.hourlyRate?.let { database.shifts().keepRateAtWorkplace(id, it) }
+        workplaces.get(id)?.hourlyRate?.let {
+            database.shifts().keepRateAtWorkplace(id, it)
+            database.daysOff().keepRateAtWorkplace(id, it, LocalDate.now())
+        }
         workplaces.delete(id)
     }
 
@@ -105,7 +115,7 @@ class WorkplaceRepository(
 
     /** The first shift still to come that is at the same time as the weekly shift [schedule]. */
     suspend fun clashOf(schedule: Schedule): Occurrence? {
-        val others = schedules.all()
+        val others = database.weeklyShifts()
         val planned = database.plannedShifts().all()
         return withContext(Dispatchers.Default) {
             ScheduleCalendar.clashOf(schedule, others, planned, LocalDate.now(), ZoneId.systemDefault())

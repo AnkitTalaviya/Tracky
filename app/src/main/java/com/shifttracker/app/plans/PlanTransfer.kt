@@ -6,6 +6,7 @@ import androidx.room3.withWriteTransaction
 import com.shifttracker.app.data.AppDatabase
 import com.shifttracker.app.data.SettingsStore
 import com.shifttracker.app.domain.ScheduleCalendar
+import com.shifttracker.app.model.DayOff
 import com.shifttracker.app.model.PlannedShift
 import com.shifttracker.app.model.Schedule
 import com.shifttracker.app.model.Workplace
@@ -16,6 +17,7 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.time.Clock
+import java.time.LocalDate
 import java.time.ZoneId
 
 /** What an import would add. Shown to the user before anything is changed. */
@@ -25,9 +27,10 @@ class ImportPreview(
     val newSchedules: Int,
     val newPlanned: Int,
     val newShifts: Int,
+    val newDaysOff: Int,
 ) {
     val isEmpty: Boolean
-        get() = newWorkplaces + newSchedules + newPlanned + newShifts == 0 && !contents.hasRates
+        get() = newWorkplaces + newSchedules + newPlanned + newShifts + newDaysOff == 0 && !contents.hasRates
 }
 
 /**
@@ -60,6 +63,7 @@ class PlanTransfer(
             planned = database.plannedShifts().all()
                 .filter { ScheduleCalendar.occurrence(it, zone).end > now },
             shifts = if (withShifts) savedShifts() else null,
+            daysOff = if (withShifts) savedDaysOff() else emptyList(),
         )
     }
 
@@ -68,8 +72,16 @@ class PlanTransfer(
         val changes = database.shifts().allChanges().groupBy { it.shiftId }
         return database.shifts().all().filter { !it.isActive }.map { shift ->
             // With its rate written down, a shift is worth the same whatever the other phone uses.
-            SavedShift(shift.copy(hourlyRate = rates.rateOf(shift)), changes[shift.id].orEmpty())
+            val fixed = shift.copy(hourlyRate = rates.rateOf(shift), payRules = rates.rulesOf(shift))
+            SavedShift(fixed, changes[shift.id].orEmpty())
         }
+    }
+
+    private suspend fun savedDaysOff(): List<DayOff> {
+        val rates = pay.currentRates()
+        val today = LocalDate.now()
+        return database.daysOff().all()
+            .map { if (it.date <= today) it.copy(hourlyRate = rates.rateOf(it)) else it }
     }
 
     /** From now on, the reminder to back up waits again. */
@@ -94,8 +106,9 @@ class PlanTransfer(
                     }
                     bytes.toByteArray().decodeToString()
                 }
-            } catch (e: SecurityException) {
-                throw IOException("Access to the file was refused", e)
+            } catch (e: RuntimeException) {
+                // Refused access, or a storage app that failed in its own way.
+                throw IOException("The file could not be read", e)
             }
         }
         return preview(PlanFile.read(text))
@@ -109,6 +122,7 @@ class PlanTransfer(
             additions.schedules.size,
             additions.planned.size,
             additions.shifts.size,
+            additions.daysOff.size,
         )
     }
 
@@ -147,10 +161,18 @@ class PlanTransfer(
                 val id = database.shifts().insert(shift)
                 database.shifts().insertChanges(saved.changes.map { it.copy(shiftId = id) })
             }
+            database.daysOff().insert(
+                additions.daysOff.map { day ->
+                    val workplaceId = day.workplaceId?.let { ids.getValue(it) }
+                    day.copy(workplaceId = workplaceId, workplaceName = names[workplaceId] ?: day.workplaceName)
+                },
+            )
         }
         if (contents.hasRates) {
             pay.setCurrency(contents.pay.currency)
             contents.pay.hourlyRate?.let { pay.setStandardRate(it, keepEarlierPay = true) }
+            if (!contents.pay.rules.isOff) pay.setRules(contents.pay.rules, keepEarlierPay = true)
+            if (contents.pay.period.isCustom) pay.setPeriod(contents.pay.period)
         }
         // These shifts are safe in the file they came from.
         if (contents.shifts != null) backupSaved()
@@ -164,6 +186,7 @@ class PlanTransfer(
         val schedules: List<Schedule>,
         val planned: List<PlannedShift>,
         val shifts: List<SavedShift>,
+        val daysOff: List<DayOff>,
     )
 
     private fun Schedule.key(workplaceId: Long?) =
@@ -185,6 +208,7 @@ class PlanTransfer(
         val recorded = database.shifts().all()
         val spans = recorded.map { it.start.at to it.end?.at }.toSet()
         val starts = recorded.map { it.workplaceId to it.start.at }.toSet()
+        val datesOff = database.daysOff().all().map { it.date }.toSet()
         val ends = recorded.mapNotNull { shift -> shift.end?.let { shift.workplaceId to it.at } }.toSet()
         return Additions(
             knownIds = knownIds,
@@ -207,6 +231,7 @@ class PlanTransfer(
                         (shift.end == null || (place to shift.end.at) !in ends)
                     )
             },
+            daysOff = contents.daysOff.filter { it.date !in datesOff },
         )
     }
 

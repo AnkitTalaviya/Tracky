@@ -6,6 +6,7 @@ import androidx.room3.Entity
 import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
+import com.shifttracker.app.domain.PayRules
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
@@ -103,6 +104,8 @@ data class Shift(
     val extraPercent: Long? = null,
     /** Extra pay as a fixed sum, in [com.shifttracker.app.domain.Money] units. */
     val extraAmount: Long? = null,
+    /** Set when the rules for automatic extra pay changed after this shift. Null follows today's. */
+    val payRules: PayRules? = null,
 ) {
     val isActive: Boolean
         get() = activeSlot != null
