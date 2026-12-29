@@ -47,12 +47,16 @@ class Report(
     val schedules: List<Schedule>,
     firstDayOfWeek: DayOfWeek,
     val now: Instant,
+    /** Whether the user wants rates and pay in the file. */
+    val includesPay: Boolean = false,
+    /** Set if the report covers a single place. */
+    val placeName: String? = null,
 ) {
     val worked: Duration = worked(shifts)
     val pay: Long? = pay(shifts)
 
     /** Without any rate, the pay columns would only be empty. */
-    val showsPay: Boolean = shifts.any { it.rate != null }
+    val showsPay: Boolean = includesPay && shifts.any { it.rate != null || it.pay != null }
 
     val weeks: List<ReportWeek> = shifts
         .groupBy {

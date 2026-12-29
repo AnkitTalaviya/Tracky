@@ -97,6 +97,12 @@ data class Shift(
      * the current rate. When a rate changes, earlier shifts get the old one written here.
      */
     val hourlyRate: Long? = null,
+    /** Taken off the time worked. */
+    @ColumnInfo(defaultValue = "0") val breakMinutes: Int = 0,
+    /** Extra pay on top of the hourly pay, in thousandths of a percent. Never set with [extraAmount]. */
+    val extraPercent: Long? = null,
+    /** Extra pay as a fixed sum, in [com.shifttracker.app.domain.Money] units. */
+    val extraAmount: Long? = null,
 ) {
     val isActive: Boolean
         get() = activeSlot != null
@@ -109,7 +115,8 @@ data class Shift(
         get() = (scheduledEnd ?: start.at.plus(TYPICAL_LONGEST_SHIFT)).plus(OVERDUE_MARGIN)
 
     /**
-     * Real elapsed time, so a night with a clock change is counted correctly. Null if unknown.
+     * Time worked: real elapsed time, so a night with a clock change is counted correctly, without
+     * the unpaid break. Null if unknown.
      *
      * A finished shift counts whole minutes, because that is how its times are shown: 08:57 to 17:02
      * is always 8 h 5 min, and totals always match the rows above them.
@@ -125,7 +132,7 @@ data class Shift(
             isActive -> Duration.between(start.at, now)
             else -> return null
         }
-        return elapsed.coerceAtLeast(Duration.ZERO)
+        return elapsed.minusMinutes(breakMinutes.toLong()).coerceAtLeast(Duration.ZERO)
     }
 
     companion object {
@@ -135,7 +142,7 @@ data class Shift(
     }
 }
 
-enum class ChangeKind { CREATED, START, END, WORKPLACE, NOTES, REOPENED, CONFIRMED, RATE }
+enum class ChangeKind { CREATED, START, END, WORKPLACE, NOTES, REOPENED, CONFIRMED, RATE, BREAK, EXTRA }
 
 /** One line of a shift's edit history. Times are stored as ISO-8601 instants. */
 @Entity(

@@ -17,6 +17,9 @@ data class WeekSection(val firstDay: LocalDate, val total: Duration, val days: L
         get() = firstDay.plusDays(6)
 }
 
+/** Somewhere shifts were worked. [name] is null for shifts without a workplace. */
+data class Place(val key: String, val name: String?)
+
 object ShiftHistory {
 
     private val VERY_LONG: Duration = Duration.ofHours(24)
@@ -24,8 +27,39 @@ object ShiftHistory {
     /** The day a shift belongs to is the day it started, in the zone it was recorded in. */
     fun dayOf(shift: Shift): LocalDate = shift.start.at.atZone(shift.zone).toLocalDate()
 
-    /** Newest week first, newest day first. Shifts with no known end count as zero in the totals. */
-    fun byWeek(shifts: List<Shift>, firstDayOfWeek: DayOfWeek, now: Instant): List<WeekSection> =
+    /** Identifies the workplace of a shift, even one that has been deleted since. */
+    fun placeKey(shift: Shift): String = shift.workplaceId?.let { "id:$it" }
+        ?: shift.workplaceName?.let { "name:$it" }
+        ?: "none"
+
+    /** Every place that occurs in [shifts], by name. */
+    fun placesOf(shifts: List<Shift>): List<Place> = shifts
+        .map { Place(placeKey(it), it.workplaceName) }
+        .distinctBy { it.key }
+        .sortedWith(compareBy(nullsLast(String.CASE_INSENSITIVE_ORDER)) { it.name })
+
+    /**
+     * Weeks, days and the shifts of a day, all newest first or all oldest first. Shifts with no known
+     * end count as zero in the totals.
+     */
+    fun byWeek(
+        shifts: List<Shift>,
+        firstDayOfWeek: DayOfWeek,
+        now: Instant,
+        newestFirst: Boolean = true,
+    ): List<WeekSection> {
+        val weeks = newestWeekFirst(shifts, firstDayOfWeek, now)
+        if (newestFirst) return weeks
+        return weeks.reversed().map { week ->
+            week.copy(days = week.days.reversed().map { it.copy(shifts = it.shifts.reversed()) })
+        }
+    }
+
+    private fun newestWeekFirst(
+        shifts: List<Shift>,
+        firstDayOfWeek: DayOfWeek,
+        now: Instant,
+    ): List<WeekSection> =
         shifts
             .groupBy { dayOf(it) }
             .map { (date, day) ->

@@ -23,7 +23,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -55,12 +57,10 @@ import com.shifttracker.app.ui.common.LocalFormats
 import com.shifttracker.app.ui.common.NoticeCard
 import com.shifttracker.app.ui.common.NoticeTone
 import com.shifttracker.app.ui.common.PlainCard
-import com.shifttracker.app.ui.common.RateField
 import com.shifttracker.app.ui.common.SourceLabel
 import com.shifttracker.app.ui.common.TimeField
 import com.shifttracker.app.ui.common.appViewModel
 import com.shifttracker.app.ui.common.guardedBack
-import com.shifttracker.app.ui.common.isRateValid
 import com.shifttracker.app.ui.common.jsonSaver
 import com.shifttracker.app.ui.common.rememberNow
 import kotlinx.coroutines.flow.SharingStarted
@@ -90,6 +90,10 @@ sealed interface EditorTarget {
 
 private enum class EndMode { AT, RUNNING, UNKNOWN }
 
+private enum class ExtraKind { NONE, PERCENT, AMOUNT }
+
+private val BREAK_CHOICES = listOf(0, 15, 20, 30, 45, 60, 90, 120)
+
 @Serializable
 private data class ShiftForm(
     val workplaceId: Long?,
@@ -99,8 +103,11 @@ private data class ShiftForm(
     /** Also filled in while another mode is chosen, as the time to begin with. */
     val endMillis: Long,
     val notes: String,
-    /** As typed. Empty for the usual rate. */
-    val rate: String = "",
+    val breakMinutes: Int = 0,
+    val extraKind: ExtraKind = ExtraKind.NONE,
+    /** The percentage or the amount, as typed. */
+    val extra: String = "",
+    val useCurrentRate: Boolean = false,
     // Only for a shift that is still to come.
     val reminderMinutes: Int? = DEFAULT_REMINDER_MINUTES,
     val reminderKind: ReminderKind = ReminderKind.NOTIFICATION,
@@ -108,6 +115,13 @@ private data class ShiftForm(
     val zone: ZoneId get() = ZoneId.of(zoneId)
     val start: Instant get() = Instant.ofEpochMilli(startMillis)
     val end: Instant get() = Instant.ofEpochMilli(endMillis)
+
+    /** Between the chosen times, without the break. */
+    val worked: Duration
+        get() = Duration.between(
+            start.truncatedTo(ChronoUnit.MINUTES),
+            end.truncatedTo(ChronoUnit.MINUTES),
+        ).minusMinutes(breakMinutes.toLong()).coerceAtLeast(Duration.ZERO)
 
     private val localStart: LocalDateTime get() = start.atZone(zone).toLocalDateTime()
     private val localEnd: LocalDateTime get() = end.atZone(zone).toLocalDateTime()
@@ -142,7 +156,17 @@ private data class ShiftForm(
         else -> null
     }
 
-    fun toEdit(hourlyRate: Long?) = ShiftEdit(
+    /** Null if there is no extra pay, or if what was typed cannot be understood. */
+    fun extraValue(formats: Formats): Long? = when (extraKind) {
+        ExtraKind.NONE -> null
+        ExtraKind.PERCENT -> formats.parsePercent(extra)
+        ExtraKind.AMOUNT -> formats.parseRate(extra)
+    }
+
+    fun isExtraValid(formats: Formats): Boolean =
+        extraKind == ExtraKind.NONE || extra.isBlank() || extraValue(formats) != null
+
+    fun toEdit(formats: Formats) = ShiftEdit(
         workplaceId = workplaceId,
         start = start,
         end = when (endMode) {
@@ -151,7 +175,10 @@ private data class ShiftForm(
             EndMode.UNKNOWN -> EndChoice.Unknown
         },
         notes = notes,
-        hourlyRate = hourlyRate,
+        breakMinutes = if (endMode == EndMode.UNKNOWN) 0 else breakMinutes,
+        extraPercent = extraValue(formats).takeIf { extraKind == ExtraKind.PERCENT },
+        extraAmount = extraValue(formats).takeIf { extraKind == ExtraKind.AMOUNT },
+        useCurrentRate = useCurrentRate,
     )
 
     companion object {
@@ -233,7 +260,13 @@ private fun formFor(details: ShiftDetails, formats: Formats): ShiftForm {
         },
         endMillis = (shift.end?.at ?: details.likelyEnd).toEpochMilli(),
         notes = shift.notes,
-        rate = shift.hourlyRate?.let(formats::editableRate).orEmpty(),
+        breakMinutes = shift.breakMinutes,
+        extraKind = when {
+            shift.extraPercent != null -> ExtraKind.PERCENT
+            shift.extraAmount != null -> ExtraKind.AMOUNT
+            else -> ExtraKind.NONE
+        },
+        extra = (shift.extraPercent ?: shift.extraAmount)?.let(formats::editableRate).orEmpty(),
     )
 }
 
@@ -320,10 +353,11 @@ fun ShiftEditorScreen(
     val form = edited
     val isRecorded = target is EditorTarget.Recorded
     val isPlan = !isRecorded && form?.isPlan(now) == true
-    val edit = form?.toEdit(formats.parseRate(form.rate))
+    val edit = form?.toEdit(formats)
     val problem = if (isPlan) null else edit?.problem(now)
     val planProblem = if (isPlan) form.planProblem() else null
-    val canSave = problem == null && planProblem == null && (isPlan || isRateValid(form?.rate.orEmpty()))
+    val canSave = problem == null && planProblem == null &&
+        (isPlan || form?.isExtraValid(formats) == true)
 
     fun save() {
         if (form == null || edit == null) return
@@ -427,7 +461,7 @@ fun ShiftEditorScreen(
             )
         } else {
             EndCard(form, shift, now, problem) { edited = it }
-            rates?.let { PayCard(form, it) { rate -> edited = form.copy(rate = rate) } }
+            rates?.let { PayCard(form, shift, it) { changed -> edited = changed } }
         }
         if (problem == EditProblem.START_IN_FUTURE) ProblemText(problem)
 
@@ -484,35 +518,137 @@ private fun PlannedEndCard(form: ShiftForm, problem: Int?, onChange: (Instant) -
     }
 }
 
-/** The pay for this shift, and a rate for it alone, for example on a holiday. */
 @Composable
-private fun PayCard(form: ShiftForm, rates: PayRates, onRateChange: (String) -> Unit) {
+private fun BreakField(form: ShiftForm, onChange: (ShiftForm) -> Unit) {
+    val none = stringResource(R.string.no_break)
     val formats = LocalFormats.current
+    DropdownField(
+        label = stringResource(R.string.unpaid_break),
+        options = (BREAK_CHOICES + form.breakMinutes).distinct().sorted(),
+        selected = form.breakMinutes,
+        text = { if (it == 0) none else formats.duration(Duration.ofMinutes(it.toLong())) },
+        onSelect = { onChange(form.copy(breakMinutes = it)) },
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** What the shift pays. The rate comes from the settings, and only extra pay is entered here. */
+@Composable
+private fun PayCard(
+    form: ShiftForm,
+    shift: Shift?,
+    rates: PayRates,
+    onChange: (ShiftForm) -> Unit,
+) {
+    val formats = LocalFormats.current
+    val currency = rates.currency
     val usual = rates.usualRate(form.workplaceId)
-    val rate = if (form.rate.isBlank()) usual else formats.parseRate(form.rate)
+    val kept = shift?.hourlyRate
+        ?.takeIf { form.workplaceId == shift.workplaceId && !form.useCurrentRate }
+    val rate = kept ?: usual
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     PlainCard {
         Text(stringResource(R.string.pay), style = MaterialTheme.typography.titleMedium)
-        RateField(
-            text = form.rate,
-            onChange = onRateChange,
-            currency = rates.currency,
-            whenEmpty = usual?.let {
-                stringResource(R.string.rate_usual, formats.money(it, rates.currency))
-            } ?: stringResource(R.string.rate_not_set),
+        Text(
+            rate?.let { stringResource(R.string.rate_per_hour, formats.money(it, currency)) }
+                ?: stringResource(R.string.rate_missing),
+            style = MaterialTheme.typography.bodyMedium,
+            color = muted,
         )
-        if (rate != null && form.endMode == EndMode.AT && form.end > form.start) {
-            val worked = Duration.between(
-                form.start.truncatedTo(ChronoUnit.MINUTES),
-                form.end.truncatedTo(ChronoUnit.MINUTES),
-            )
-            Text(
-                stringResource(
-                    R.string.pay_for_shift,
-                    formats.money(Money.pay(rate, worked, rates.currency), rates.currency),
-                ),
-                style = MaterialTheme.typography.bodyMedium,
+        if (kept != null && usual != null && kept != usual) {
+            TextButton({ onChange(form.copy(useCurrentRate = true)) }) {
+                Text(stringResource(R.string.use_current_rate, formats.money(usual, currency)))
+            }
+        }
+
+        Text(stringResource(R.string.extra_pay), style = MaterialTheme.typography.titleSmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ExtraKind.entries.forEach { kind ->
+                FilterChip(
+                    selected = form.extraKind == kind,
+                    // 25 percent and 25 euros have nothing in common, so the field starts empty.
+                    onClick = {
+                        if (kind != form.extraKind) onChange(form.copy(extraKind = kind, extra = ""))
+                    },
+                    label = {
+                        Text(
+                            when (kind) {
+                                ExtraKind.NONE -> stringResource(R.string.extra_none)
+                                ExtraKind.PERCENT -> stringResource(R.string.extra_percent)
+                                ExtraKind.AMOUNT -> stringResource(R.string.extra_amount)
+                            },
+                        )
+                    },
+                )
+            }
+        }
+        if (form.extraKind != ExtraKind.NONE) {
+            val isError = !form.isExtraValid(formats)
+            OutlinedTextField(
+                value = form.extra,
+                onValueChange = { onChange(form.copy(extra = it)) },
+                label = { Text(stringResource(R.string.extra_pay)) },
+                suffix = {
+                    Text(if (form.extraKind == ExtraKind.PERCENT) "%" else currency.currencyCode)
+                },
+                supportingText = if (isError) {
+                    {
+                        Text(
+                            stringResource(
+                                if (form.extraKind == ExtraKind.PERCENT) R.string.percent_invalid
+                                else R.string.rate_invalid,
+                            ),
+                        )
+                    }
+                } else {
+                    null
+                },
+                isError = isError,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth(),
             )
         }
+
+        if (form.endMode != EndMode.AT || form.end <= form.start) return@PlainCard
+        val base = rate?.let { Money.pay(it, form.worked, currency) }
+        val value = form.extraValue(formats)
+        val extra = when (form.extraKind) {
+            ExtraKind.NONE -> null
+            ExtraKind.PERCENT ->
+                if (base == null || value == null) null else Money.percentOf(base, value, currency)
+
+            ExtraKind.AMOUNT -> value?.let { Money.rounded(it, currency) }
+        }
+        if (base != null && extra != null) {
+            AmountLine(
+                stringResource(R.string.hours_times_rate, formats.duration(form.worked)),
+                formats.money(base, currency),
+            )
+            AmountLine(stringResource(R.string.extra_pay), "+" + formats.money(extra, currency))
+        }
+        if (base != null || extra != null) {
+            AmountLine(
+                stringResource(R.string.total),
+                formats.money((base ?: 0) + (extra ?: 0), currency),
+                isTotal = true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AmountLine(label: String, amount: String, isTotal: Boolean = false) {
+    val style = if (isTotal) MaterialTheme.typography.titleMedium
+    else MaterialTheme.typography.bodyMedium
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+        Arrangement.spacedBy(12.dp),
+    ) {
+        Text(label, Modifier.weight(1f), style = style)
+        Text(amount, style = style)
     }
 }
 
@@ -587,25 +723,27 @@ private fun EndCard(
                 DateAndTime(title, form.end, form.zone) {
                     onChange(form.copy(endMillis = it.toEpochMilli()))
                 }
+                BreakField(form, onChange)
                 if (problem != null && problem != EditProblem.START_IN_FUTURE) {
                     ProblemText(problem)
                 } else if (form.end > form.start) {
-                    val duration = Duration.between(
-                        form.start.truncatedTo(ChronoUnit.MINUTES),
-                        form.end.truncatedTo(ChronoUnit.MINUTES),
-                    )
                     Text(
-                        stringResource(R.string.duration_is, formats.duration(duration)),
+                        stringResource(R.string.worked_is, formats.duration(form.worked)),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
                 RecordedTime(shift?.end, form.zone)
             }
 
-            EndMode.RUNNING -> Text(
-                formats.duration(Duration.between(form.start, now).coerceAtLeast(Duration.ZERO)),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            EndMode.RUNNING -> {
+                BreakField(form, onChange)
+                val worked = Duration.between(form.start, now)
+                    .minusMinutes(form.breakMinutes.toLong()).coerceAtLeast(Duration.ZERO)
+                Text(
+                    stringResource(R.string.worked_is, formats.duration(worked)),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
 
             EndMode.UNKNOWN -> Text(
                 stringResource(R.string.end_not_known_text),
@@ -671,6 +809,7 @@ private fun ProblemText(problem: EditProblem) = Text(
             EditProblem.START_IN_FUTURE -> R.string.problem_start_future
             EditProblem.END_BEFORE_START -> R.string.problem_end_before_start
             EditProblem.END_IN_FUTURE -> R.string.problem_end_future
+            EditProblem.BREAK_TOO_LONG -> R.string.problem_break_too_long
         },
     ),
     style = MaterialTheme.typography.bodyMedium,
@@ -719,5 +858,7 @@ private fun describe(change: ShiftChange, zone: ZoneId): String {
         ChangeKind.REOPENED -> stringResource(R.string.change_reopened, time(change.oldValue))
         ChangeKind.CONFIRMED -> stringResource(R.string.change_confirmed)
         ChangeKind.RATE -> stringResource(R.string.change_rate)
+        ChangeKind.BREAK -> stringResource(R.string.change_break)
+        ChangeKind.EXTRA -> stringResource(R.string.change_extra)
     }
 }

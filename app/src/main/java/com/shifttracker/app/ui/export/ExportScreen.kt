@@ -52,8 +52,11 @@ import com.shifttracker.app.export.ExportFormat
 import com.shifttracker.app.export.Period
 import com.shifttracker.app.ui.common.ColumnPage
 import com.shifttracker.app.ui.common.DateField
+import com.shifttracker.app.ui.common.GroupRow
 import com.shifttracker.app.ui.common.LocalFormats
+import com.shifttracker.app.ui.common.PlaceFilter
 import com.shifttracker.app.ui.common.PlainCard
+import com.shifttracker.app.ui.common.RowGroup
 import com.shifttracker.app.ui.common.appViewModel
 import com.shifttracker.app.ui.common.rememberNow
 import com.shifttracker.app.ui.history.HistoryState
@@ -71,9 +74,15 @@ class ExportViewModel(private val app: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** False if the file could not be written. */
-    suspend fun save(format: ExportFormat, file: Uri, period: Period): Boolean = app.scope.async {
+    suspend fun save(
+        format: ExportFormat,
+        file: Uri,
+        period: Period,
+        placeKey: String?,
+        includesPay: Boolean,
+    ): Boolean = app.scope.async {
         try {
-            app.exporter.export(format, file, period)
+            app.exporter.export(format, file, period, placeKey, includesPay)
             true
         } catch (_: IOException) {
             false
@@ -81,9 +90,14 @@ class ExportViewModel(private val app: AppContainer) : ViewModel() {
     }.await()
 
     /** Null if the file could not be written. */
-    suspend fun share(format: ExportFormat, period: Period): Uri? = app.scope.async {
+    suspend fun share(
+        format: ExportFormat,
+        period: Period,
+        placeKey: String?,
+        includesPay: Boolean,
+    ): Uri? = app.scope.async {
         try {
-            app.exporter.fileToShare(format, period)
+            app.exporter.fileToShare(format, period, placeKey, includesPay)
         } catch (_: IOException) {
             null
         }
@@ -96,6 +110,7 @@ private val HISTORY_FORMATS =
 @Composable
 fun ExportScreen(
     initial: Period,
+    initialPlace: String?,
     onClose: () -> Unit,
     viewModel: ExportViewModel = appViewModel(::ExportViewModel),
 ) {
@@ -104,13 +119,21 @@ fun ExportScreen(
     val snackbar = remember { SnackbarHostState() }
     var fromDay by rememberSaveable { mutableStateOf(initial.from?.toEpochDay()) }
     var toDay by rememberSaveable { mutableStateOf(initial.to?.toEpochDay()) }
+    var chosenPlace by rememberSaveable { mutableStateOf(initialPlace) }
+    // Off, so that nobody sends their pay along without meaning to.
+    var includesPay by rememberSaveable { mutableStateOf(false) }
     var format by rememberSaveable { mutableStateOf(ExportFormat.PDF) }
     val period = Period(fromDay?.let(LocalDate::ofEpochDay), toDay?.let(LocalDate::ofEpochDay))
 
     ColumnPage(stringResource(R.string.export_title), onBack = onClose, snackbar = snackbar) {
         val state = current ?: return@ColumnPage
         val days = state.shifts.map(ShiftHistory::dayOf)
-        val chosen = state.shifts.filter { ShiftHistory.dayOf(it) in period }
+        val places = ShiftHistory.placesOf(state.shifts)
+        val place = chosenPlace?.takeIf { key -> places.any { it.key == key } }
+        val chosen = state.shifts.filter {
+            ShiftHistory.dayOf(it) in period &&
+                (place == null || ShiftHistory.placeKey(it) == place)
+        }
 
         PlainCard {
             Text(stringResource(R.string.export_period), style = MaterialTheme.typography.titleMedium)
@@ -139,21 +162,34 @@ fun ExportScreen(
                     Modifier.weight(1f),
                 )
             }
+            if (places.size > 1) PlaceFilter(places, place, { chosenPlace = it })
             val formats = LocalFormats.current
             Text(
                 listOfNotNull(
                     pluralStringResource(R.plurals.shift_count, chosen.size, chosen.size),
                     formats.duration(ShiftHistory.total(chosen, now)),
-                    state.rates.total(chosen, now)?.let { formats.money(it, state.rates.currency) },
+                    state.rates.total(chosen, now)?.takeIf { includesPay }
+                        ?.let { formats.money(it, state.rates.currency) },
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
+        RowGroup(
+            listOf(
+                GroupRow(
+                    title = stringResource(R.string.include_pay),
+                    detail = stringResource(R.string.include_pay_text),
+                    icon = R.drawable.ic_payments,
+                    checked = includesPay,
+                    onClick = { includesPay = !includesPay },
+                ),
+            ),
+        )
         FormatChoice(format) { format = it }
 
         val actions = rememberFileActions(viewModel, snackbar)
         Button(
-            { actions.share(format, period) },
+            { actions.share(format, period, place, includesPay) },
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp),
@@ -164,7 +200,7 @@ fun ExportScreen(
             Text(stringResource(R.string.export_send))
         }
         OutlinedButton(
-            { actions.save(format, period) },
+            { actions.save(format, period, place, includesPay) },
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp),
@@ -175,7 +211,9 @@ fun ExportScreen(
             Text(stringResource(R.string.export_save))
         }
         Text(
-            stringResource(R.string.export_privacy),
+            stringResource(
+                if (includesPay) R.string.export_privacy_pay else R.string.export_privacy,
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -241,8 +279,8 @@ private fun FormatChoice(selected: ExportFormat, onSelect: (ExportFormat) -> Uni
 }
 
 class FileActions(
-    val save: (ExportFormat, Period) -> Unit,
-    val share: (ExportFormat, Period) -> Unit,
+    val save: (ExportFormat, Period, placeKey: String?, includesPay: Boolean) -> Unit,
+    val share: (ExportFormat, Period, placeKey: String?, includesPay: Boolean) -> Unit,
 )
 
 /**
@@ -258,25 +296,29 @@ fun rememberFileActions(viewModel: ExportViewModel, snackbar: SnackbarHostState)
     var format by rememberSaveable { mutableStateOf(ExportFormat.PDF) }
     var fromDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var toDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var placeKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var includesPay by rememberSaveable { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(CreateFile()) { file ->
         if (file == null) return@rememberLauncherForActivityResult
         val period = Period(fromDay?.let(LocalDate::ofEpochDay), toDay?.let(LocalDate::ofEpochDay))
         scope.launch {
-            val saved = viewModel.save(format, file, period)
+            val saved = viewModel.save(format, file, period, placeKey, includesPay)
             snackbar.showSnackbar(
                 resources.getString(if (saved) R.string.file_saved else R.string.export_failed),
             )
         }
     }
     return FileActions(
-        save = { chosen, period ->
+        save = { chosen, period, place, withPay ->
             format = chosen
+            placeKey = place
+            includesPay = withPay
             fromDay = period.from?.toEpochDay()
             toDay = period.to?.toEpochDay()
             picker.launch(chosen)
         },
-        share = { chosen, period ->
-            scope.shareFile(context, viewModel, chosen, period) {
+        share = { chosen, period, place, withPay ->
+            scope.shareFile(context, viewModel, chosen, period, place, withPay) {
                 snackbar.showSnackbar(resources.getString(R.string.share_failed))
             }
         },
@@ -298,9 +340,11 @@ private fun CoroutineScope.shareFile(
     viewModel: ExportViewModel,
     format: ExportFormat,
     period: Period,
+    placeKey: String?,
+    includesPay: Boolean,
     onFailure: suspend () -> Unit,
 ) = launch {
-    val file = viewModel.share(format, period) ?: return@launch onFailure()
+    val file = viewModel.share(format, period, placeKey, includesPay) ?: return@launch onFailure()
     val name = format.fileName(LocalDate.now())
     val send = Intent(Intent.ACTION_SEND)
         .setType(format.mimeType)

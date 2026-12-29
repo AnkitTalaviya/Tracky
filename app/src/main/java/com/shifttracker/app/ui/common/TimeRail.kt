@@ -2,7 +2,6 @@ package com.shifttracker.app.ui.common
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -126,14 +125,5 @@ fun SourceLabel(source: TimeSource, modifier: Modifier = Modifier, color: Color?
             style = MaterialTheme.typography.bodySmall,
             color = color ?: MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-/** Explains the two markers. */
-@Composable
-fun SourceLegend(modifier: Modifier = Modifier) {
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        SourceLabel(TimeSource.AUTOMATIC)
-        SourceLabel(TimeSource.MANUAL)
     }
 }

@@ -40,6 +40,7 @@ import com.shifttracker.app.export.Period
 import com.shifttracker.app.plans.ImportPreview
 import com.shifttracker.app.plans.PlanContents
 import com.shifttracker.app.plans.PlanFileException
+import com.shifttracker.app.ui.Screen
 import com.shifttracker.app.ui.common.ChoiceDialog
 import com.shifttracker.app.ui.common.GroupRow
 import com.shifttracker.app.ui.common.LocalFormats
@@ -58,6 +59,9 @@ import java.io.IOException
 import java.util.Currency
 
 class PayViewModel(private val app: AppContainer) : ViewModel() {
+    val workplaces = app.workplaces.all
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val rates = app.pay.rates.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setRate(rate: Long?, keepEarlierPay: Boolean) {
@@ -88,11 +92,13 @@ private enum class PayDialog { RATE, CURRENCY }
 /** Hourly rate and currency, and moving them to another phone together with the schedule. */
 @Composable
 fun PaySection(
+    open: (Screen) -> Unit,
     snackbar: SnackbarHostState,
     viewModel: PayViewModel = appViewModel(::PayViewModel),
     files: ExportViewModel = appViewModel(::ExportViewModel),
 ) {
     val rates = viewModel.rates.collectAsStateWithLifecycle().value ?: return
+    val workplaces by viewModel.workplaces.collectAsStateWithLifecycle()
     val formats = LocalFormats.current
     var dialog by rememberSaveable { mutableStateOf<PayDialog?>(null) }
     val actions = rememberFileActions(files, snackbar)
@@ -108,6 +114,17 @@ fun PaySection(
                     ?: stringResource(R.string.not_set),
                 onClick = { dialog = PayDialog.RATE },
             ),
+        ) + workplaces.map { place ->
+            GroupRow(
+                title = place.name,
+                detail = stringResource(
+                    if (place.hourlyRate == null) R.string.uses_usual_rate else R.string.own_rate,
+                ),
+                value = rates.usualRate(place.id)?.let { formats.money(it, rates.currency) }
+                    ?: stringResource(R.string.not_set),
+                onClick = { open(Screen.WorkplaceEditor(place.id)) },
+            )
+        } + listOf(
             GroupRow(
                 title = stringResource(R.string.currency),
                 detail = formats.currencyName(rates.currency),
@@ -122,13 +139,13 @@ fun PaySection(
                 stringResource(R.string.plan_send),
                 stringResource(R.string.plan_send_text),
                 R.drawable.ic_share,
-                onClick = { actions.share(ExportFormat.PLAN, Period.ALL) },
+                onClick = { actions.share(ExportFormat.PLAN, Period.ALL, null, true) },
             ),
             GroupRow(
                 stringResource(R.string.plan_save),
                 stringResource(R.string.plan_save_text),
                 R.drawable.ic_download,
-                onClick = { actions.save(ExportFormat.PLAN, Period.ALL) },
+                onClick = { actions.save(ExportFormat.PLAN, Period.ALL, null, true) },
             ),
             GroupRow(
                 stringResource(R.string.plan_import),

@@ -76,14 +76,25 @@ that is over goes into your history. One that is not over yet becomes a planned 
 
 ## Pay
 
-Set the currency and your usual hourly rate in **Settings**. A workplace or a single shift can have
-its own rate. When you change a rate, shifts already recorded keep their pay unless you choose
-otherwise. Pay is hours worked times hourly rate, without breaks, overtime or tax.
+Set the currency and your usual hourly rate in **Settings**. A workplace can have its own rate, which
+is listed there too. When you change a rate, shifts already recorded keep their pay unless you choose
+otherwise.
+
+When you edit a shift, you can add an unpaid break, and extra pay as a percentage or an amount, for
+example for a holiday. Pay is hours worked times hourly rate, plus extra pay, before tax.
+
+## History
+
+**History** lists one shift per row with its hours and pay. Choose a week, a month or everything, pick
+one workplace or all of them, and tap **Newest first** to turn the order around. With one workplace
+chosen, the shifts become a table of date, hours and pay with the total below. Tap **Date** to sort it.
+The totals always match the shifts shown, and the share button starts with the same period and
+workplace.
 
 ## Export, send and import
 
 - **Shifts:** the share button in **History** creates a PDF, Excel, CSV or JSON file for any period.
-  Send it straight to another app or save it.
+  Send it straight to another app or save it. Pay is left out unless you turn on **Include pay**.
 - **Schedule and pay:** **Settings** can send, save and import one file with your workplaces,
   schedules, planned shifts and hourly rates. Importing adds what is missing and deletes nothing, but
   it replaces the usual hourly rate and the currency.
@@ -123,6 +134,8 @@ Google Maps next to the app, because an idle emulator never looks for its locati
 | Map | Tap **Pick on a map**, search for a shop, then tap the name of another one. | The map opens where you are. The pin and circle move to each place. **Use** puts its position and name into the workplace. |
 | Reminder | Plan a shift 10 minutes ahead with an alarm 5 minutes before, and lock the phone. | The alarm rings on time, and **Stop** silences it. |
 | Pay | Set an hourly rate of 20 and add a past shift of 3 hours. | History shows 60.00 for it. |
+| Extra pay | Edit that shift and add 25 percent extra. | The editor and History show 75.00, of which 15.00 is extra. |
+| Workplace filter | In **History**, choose one workplace. | Only its shifts are listed, and the totals change with them. |
 | Schedule and pay | Save the file, then import it on another phone, or here after **Delete all data**. | Workplaces, schedules, planned shifts and rates are back. |
 | Delete everything | **Settings > Delete all data**. | The app is empty, and tracking is off. |
 

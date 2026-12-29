@@ -92,7 +92,7 @@ fun SettingsScreen(
         val state = current ?: return@ColumnPage
         TrackingSection(state, viewModel, open) { dialog = it }
         PermissionSection(state.tracking.readiness)
-        PaySection(snackbar)
+        PaySection(open, snackbar)
         DataSection(open) { dialog = SettingsDialog.ERASE }
         SectionTitle(stringResource(R.string.about))
         RowGroup(

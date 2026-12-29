@@ -7,6 +7,7 @@ import com.shifttracker.app.data.AppDatabase
 import com.shifttracker.app.domain.ReviewReason
 import com.shifttracker.app.domain.ShiftHistory
 import com.shifttracker.app.format.Formats
+import com.shifttracker.app.model.ChangeKind
 import com.shifttracker.app.model.Shift
 import com.shifttracker.app.model.ShiftChange
 import com.shifttracker.app.pay.PayRepository
@@ -43,11 +44,23 @@ data class ExportedShift(
     val changes: List<ShiftChange>,
     /** Hourly rate and pay in [com.shifttracker.app.domain.Money] units, if a rate is set. */
     val rate: Long? = null,
+    /** Includes [extra]. */
     val pay: Long? = null,
     val currency: String? = null,
+    val extra: Long? = null,
 ) {
     val worked: Duration?
         get() = shift.finishedDuration()
+
+    /** Nothing in it gives away what the shift paid, not even its change history. */
+    fun withoutPay() = copy(
+        shift = shift.copy(hourlyRate = null, extraPercent = null, extraAmount = null),
+        changes = changes.filter { it.kind != ChangeKind.RATE && it.kind != ChangeKind.EXTRA },
+        rate = null,
+        pay = null,
+        currency = null,
+        extra = null,
+    )
 }
 
 /** Writes the shift history to a file the user picked, or to one that another app may read. */
@@ -61,8 +74,14 @@ class ShiftExporter(
     private val sharedFiles = File(context.cacheDir, SHARED_FOLDER)
 
     /** Throws [IOException] if the file cannot be written. */
-    suspend fun export(format: ExportFormat, file: Uri, period: Period = Period.ALL) {
-        val write = prepare(format, period)
+    suspend fun export(
+        format: ExportFormat,
+        file: Uri,
+        period: Period = Period.ALL,
+        placeKey: String? = null,
+        includesPay: Boolean = false,
+    ) {
+        val write = prepare(format, period, placeKey, includesPay)
         withContext(Dispatchers.IO) {
             try {
                 // "wt" also shortens an existing, longer file that the user chose to replace.
@@ -79,8 +98,13 @@ class ShiftExporter(
      * Writes the file to the app's cache for the share sheet. Only the app the user picks may read
      * it, and the next one replaces it. Throws [IOException] if it cannot be written.
      */
-    suspend fun fileToShare(format: ExportFormat, period: Period = Period.ALL): Uri {
-        val write = prepare(format, period)
+    suspend fun fileToShare(
+        format: ExportFormat,
+        period: Period = Period.ALL,
+        placeKey: String? = null,
+        includesPay: Boolean = false,
+    ): Uri {
+        val write = prepare(format, period, placeKey, includesPay)
         return withContext(Dispatchers.IO) {
             deleteSharedFiles()
             if (!sharedFiles.mkdirs()) throw IOException("The folder could not be created")
@@ -94,14 +118,22 @@ class ShiftExporter(
         sharedFiles.deleteRecursively()
     }
 
-    suspend fun report(period: Period): Report {
+    /** @param placeKey only shifts from this place, see [ShiftHistory.placeKey]. Null for all. */
+    suspend fun report(
+        period: Period,
+        placeKey: String? = null,
+        includesPay: Boolean = false,
+    ): Report {
         val now = clock.instant()
         val rates = pay.currentRates()
         val all = database.shifts().all().sortedBy { it.start.at }
         // Worked out from all shifts, because one may overlap with another outside the period.
         val reasons = ShiftHistory.reviewReasons(all, now)
         val changes = database.shifts().allChanges().groupBy { it.shiftId }
-        val exported = all.filter { ShiftHistory.dayOf(it) in period }.map { shift ->
+        val exported = all.filter {
+            ShiftHistory.dayOf(it) in period &&
+                (placeKey == null || ShiftHistory.placeKey(it) == placeKey)
+        }.map { shift ->
             val rate = rates.rateOf(shift)
             ExportedShift(
                 shift = shift,
@@ -109,34 +141,44 @@ class ShiftExporter(
                 changes = changes[shift.id].orEmpty(),
                 rate = rate,
                 pay = if (shift.end == null) null else rates.payOf(shift, now),
-                currency = rate?.let { rates.currency.currencyCode },
+                currency = rates.currency.currencyCode
+                    .takeIf { rate != null || shift.extraAmount != null },
+                extra = if (shift.end == null) null else rates.extraOf(shift, now),
             )
         }
         return Report(
             period = period,
-            shifts = exported,
+            shifts = if (includesPay) exported else exported.map { it.withoutPay() },
             rates = rates,
             workplaces = database.workplaces().all(),
-            schedules = database.schedules().all(),
+            schedules = database.schedules().all()
+                .filter { placeKey == null || placeKey == "id:${it.workplaceId}" },
             firstDayOfWeek = Formats.of(context).firstDayOfWeek,
             now = now,
+            includesPay = includesPay,
+            placeName = placeKey?.let { exported.firstOrNull()?.shift?.workplaceName },
         )
     }
 
     /** Collects everything first, so that a failure does not leave a half-written file. */
-    private suspend fun prepare(format: ExportFormat, period: Period): (OutputStream) -> Unit {
+    private suspend fun prepare(
+        format: ExportFormat,
+        period: Period,
+        placeKey: String?,
+        includesPay: Boolean,
+    ): (OutputStream) -> Unit {
         if (format == ExportFormat.PLAN) {
             val text = plans.text()
             return { it.write(text.toByteArray()) }
         }
-        val report = report(period)
+        val report = report(period, placeKey, includesPay)
         val labels = ReportLabels(context.resources)
         val formats = Formats.of(context)
         return when (format) {
             ExportFormat.PDF -> { out -> PdfExport(labels, formats).write(report, out) }
             ExportFormat.EXCEL -> { out -> ExcelExport(labels, formats).write(report, out) }
             ExportFormat.CSV -> { out ->
-                out.write(CsvExport.write(report.shifts, report.now).toByteArray())
+                out.write(CsvExport.write(report.shifts, report.now, includesPay).toByteArray())
             }
 
             ExportFormat.JSON -> { out ->

@@ -393,6 +393,9 @@
     <string name="span_week">Week</string>
     <string name="span_month">Month</string>
     <string name="span_all">All</string>
+    <string name="all_workplaces">All workplaces</string>
+    <string name="newest_first">Newest first</string>
+    <string name="oldest_first">Oldest first</string>
     <string name="earlier">Earlier</string>
     <string name="later">Later</string>
     <string name="no_shifts_in_period">No shifts in this period</string>
@@ -403,7 +406,6 @@
     <string name="report_title">Shift history</string>
     <string name="report_created">Created on %1$s</string>
     <string name="report_page">Page %1$d of %2$d</string>
-    <string name="report_day">Day</string>
     <string name="report_date">Date</string>
     <string name="report_hours">Hours</string>
     <string name="report_shifts">Shifts</string>
@@ -420,7 +422,9 @@
     <!-- Pay -->
     <string name="pay">Pay</string>
     <string name="hourly_rate">Hourly rate</string>
-    <string name="hourly_rate_text">Used for all shifts, unless a workplace or a shift has its own</string>
+    <string name="hourly_rate_text">Used for all shifts, unless a workplace has its own</string>
+    <string name="own_rate">Own hourly rate</string>
+    <string name="uses_usual_rate">Uses the hourly rate above</string>
     <string name="not_set">Not set</string>
     <string name="currency">Currency</string>
     <string name="currency_with_code">%1$s (%2$s)</string>
@@ -430,9 +434,25 @@
     <string name="rate_not_set">Empty: pay is not calculated</string>
     <string name="rate_none">Leave empty if you do not want pay to be calculated</string>
     <string name="keep_earlier_pay">Keep the pay of shifts already recorded</string>
-    <string name="pay_for_shift">Pay for this shift: %1$s</string>
-    <string name="pay_note">Pay is hours worked times hourly rate, before tax and without breaks or overtime.</string>
+    <string name="pay_note">Pay is hours worked times hourly rate, plus extra pay, before tax. Unpaid breaks are taken off.</string>
     <string name="change_rate">Hourly rate changed</string>
+    <string name="change_break">Unpaid break changed</string>
+    <string name="change_extra">Extra pay changed</string>
+    <string name="rate_missing">No hourly rate yet. Set it under Settings, Pay.</string>
+    <string name="use_current_rate">Use the current rate of %1$s</string>
+    <string name="extra_pay">Extra pay</string>
+    <string name="extra_none">None</string>
+    <string name="extra_percent">Percent (%)</string>
+    <string name="extra_amount">Amount</string>
+    <string name="percent_invalid">Enter a percentage such as 25 or 12.5, up to 1000</string>
+    <string name="hours_times_rate">%1$s at the hourly rate</string>
+    <string name="extra_of">+%1$s extra</string>
+    <string name="includes_extra">Includes %1$s extra pay</string>
+    <string name="unpaid_break">Unpaid break</string>
+    <string name="no_break">No break</string>
+    <string name="break_of">%1$s break</string>
+    <string name="worked_is">Worked: %1$s</string>
+    <string name="problem_break_too_long">The break has to be shorter than the shift.</string>
 
     <!-- Planned shifts and reminders -->
     <string name="scheduled_now">Scheduled now</string>
@@ -503,7 +523,10 @@
     <string name="format_json_text">Everything, including every change</string>
     <string name="export_send">Send to an app</string>
     <string name="export_save">Save as a file</string>
-    <string name="export_privacy">The file contains your workplaces’ names, your times, notes and pay. It leaves this phone only if you send it.</string>
+    <string name="include_pay">Include pay</string>
+    <string name="include_pay_text">Adds hourly rate, pay and extra pay to the file</string>
+    <string name="export_privacy_pay">The file contains your workplaces’ names, your times, notes and pay. It leaves this phone only if you send it.</string>
+    <string name="export_privacy">The file contains your workplaces’ names, your times and notes, but not your pay. It leaves this phone only if you send it.</string>
     <string name="file_saved">File saved</string>
     <string name="share_failed">The file could not be sent. Save it instead.</string>
     <string name="schedule_and_pay">Schedule and pay file</string>

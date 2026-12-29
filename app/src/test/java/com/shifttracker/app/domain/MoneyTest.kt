@@ -70,6 +70,40 @@ class MoneyTest {
     }
 
     @Test
+    fun `extra pay comes on top as a percentage or an amount`() {
+        val rates = PayRates(euro, standard = 15_500, byWorkplace = emptyMap())
+        val plain = shift(7 * 60)
+        // 25 percent of 108.50 is 27.125.
+        val percent = plain.copy(extraPercent = 25_000)
+        val amount = plain.copy(extraAmount = 20_000)
+        assertThat(rates.extraOf(plain, start)).isNull()
+        assertThat(rates.extraOf(percent, start)).isEqualTo(27_130)
+        assertThat(rates.payOf(percent, start)).isEqualTo(135_630)
+        assertThat(rates.payOf(amount, start)).isEqualTo(128_500)
+        assertThat(rates.totalExtra(listOf(plain, percent, amount), start)).isEqualTo(47_130)
+        assertThat(rates.payOf(amount.copy(end = null), start)).isNull()
+
+        val none = PayRates(euro, null, emptyMap())
+        assertThat(none.payOf(amount, start)).isEqualTo(20_000)
+        assertThat(none.payOf(percent, start)).isNull()
+    }
+
+    @Test
+    fun `an unpaid break is not paid`() {
+        val rates = PayRates(euro, standard = 10_000, byWorkplace = emptyMap())
+        assertThat(rates.payOf(shift(8 * 60).copy(breakMinutes = 30), start)).isEqualTo(75_000)
+        assertThat(rates.payOf(shift(20).copy(breakMinutes = 30), start)).isEqualTo(0)
+    }
+
+    @Test
+    fun `percentages have a limit`() {
+        assertThat(Money.parsePercent("12.5", Locale.US)).isEqualTo(12_500)
+        assertThat(Money.parsePercent("1000", Locale.US)).isEqualTo(1_000_000)
+        assertThat(Money.parsePercent("1001", Locale.US)).isNull()
+        assertThat(Money.parsePercent("-5", Locale.US)).isNull()
+    }
+
+    @Test
     fun `unknown is not zero, and totals match the rows`() {
         val none = PayRates(euro, null, emptyMap())
         assertThat(none.payOf(shift(60), start)).isNull()

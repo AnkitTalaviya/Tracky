@@ -24,6 +24,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.Currency
+import java.util.zip.ZipInputStream
 
 /** Uses the app's real container. Deletes the app's data. */
 @RunWith(AndroidJUnit4::class)
@@ -38,9 +39,11 @@ class PayAndTransferTest {
 
     private suspend fun addShift(workplaceId: Long?, day: Long = 0, rate: Long? = null) {
         val from = start.plusSeconds(day * 86_400)
-        app.engine.addShift(
-            ShiftEdit(workplaceId, from, EndChoice.At(from.plusSeconds(3_600)), "note $day", rate),
+        val shift = app.engine.addShift(
+            ShiftEdit(workplaceId, from, EndChoice.At(from.plusSeconds(3_600)), "note $day"),
         )
+        // As kept from before a raise.
+        if (rate != null) app.database.shifts().update(shift.copy(hourlyRate = rate))
     }
 
     /** Oldest first, for one hour each. */
@@ -127,6 +130,47 @@ class PayAndTransferTest {
     }
 
     @Test
+    fun editing_a_shift_keeps_its_rate_unless_asked_and_adds_extra_pay() = runBlocking {
+        app.pay.setStandardRate(10_000, keepEarlierPay = true)
+        addShift(null, rate = 8_000)
+        val id = app.database.shifts().all().single().id
+        val edit = ShiftEdit(null, start, EndChoice.At(start.plusSeconds(3_600)), "", 30, 50_000)
+        app.engine.updateShift(id, edit)
+        // Half an hour at 8.00, and half of that on top.
+        assertThat(pays()).containsExactly(6_000L)
+        app.engine.updateShift(id, edit.copy(useCurrentRate = true))
+        assertThat(pays()).containsExactly(7_500L).inOrder()
+    }
+
+    @Test
+    fun an_export_can_cover_a_single_workplace() = runBlocking {
+        val id = app.workplaces.save(Workplace(name = "Bar", latitude = 1.0, longitude = 1.0), null)
+        addShift(id)
+        addShift(null, day = 1)
+        val report = app.exporter.report(Period.ALL, "id:$id")
+        assertThat(report.shifts.single().shift.workplaceName).isEqualTo("Bar")
+        assertThat(report.placeName).isEqualTo("Bar")
+        assertThat(app.exporter.report(Period.ALL).shifts).hasSize(2)
+    }
+
+    @Test
+    fun pay_is_left_out_of_a_workbook_unless_asked_for() = runBlocking {
+        app.pay.setStandardRate(12_340, keepEarlierPay = true)
+        addShift(null)
+        suspend fun sheets(includesPay: Boolean): String {
+            val file = app.exporter.fileToShare(ExportFormat.EXCEL, includesPay = includesPay)
+            val zip = ZipInputStream(context.contentResolver.openInputStream(file)!!)
+            return zip.use {
+                generateSequence { it.nextEntry }.joinToString { _ -> it.readBytes().decodeToString() }
+            }
+        }
+        assertThat(sheets(includesPay = true)).contains("12.34")
+        assertThat(sheets(includesPay = false)).doesNotContain("12.34")
+        assertThat(app.exporter.report(Period.ALL).pay).isNull()
+        assertThat(app.exporter.report(Period.ALL, includesPay = true).pay).isEqualTo(12_340)
+    }
+
+    @Test
     fun every_format_can_be_shared_and_covers_only_the_period() = runBlocking {
         app.pay.setStandardRate(10_000, keepEarlierPay = true)
         repeat(60) { addShift(null, day = it - 60L) }
@@ -135,9 +179,11 @@ class PayAndTransferTest {
         assertThat(app.exporter.report(period).shifts).hasSize(30)
 
         for (format in ExportFormat.entries) {
-            val file = app.exporter.fileToShare(format, period)
-            val size = context.contentResolver.openInputStream(file)!!.use { it.readBytes().size }
-            assertThat(size).isGreaterThan(100)
+            for (includesPay in listOf(false, true)) {
+                val file = app.exporter.fileToShare(format, period, includesPay = includesPay)
+                val size = context.contentResolver.openInputStream(file)!!.use { it.readBytes().size }
+                assertThat(size).isGreaterThan(100)
+            }
         }
         val pdf = app.exporter.fileToShare(ExportFormat.PDF)
         context.contentResolver.openFileDescriptor(pdf, "r")!!.use { descriptor ->

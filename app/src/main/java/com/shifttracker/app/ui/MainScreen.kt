@@ -105,7 +105,7 @@ private fun Navigator.entries(): List<NavEntry<NavKey>> {
         }
         entry<Screen.Export> {
             val period = Period(it.fromDay?.let(LocalDate::ofEpochDay), it.toDay?.let(LocalDate::ofEpochDay))
-            ExportScreen(period, onClose = ::back)
+            ExportScreen(period, it.placeKey, onClose = ::back)
         }
         entry<Screen.TrackingSetup> { TrackingSetupScreen(open = ::open, onClose = ::back) }
         entry<Screen.HowItWorks> { HowItWorksScreen(open = ::open, onClose = ::back) }

@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,8 +55,8 @@ import com.shifttracker.app.ui.common.LocalFormats
 import com.shifttracker.app.ui.common.MaxContentWidth
 import com.shifttracker.app.ui.common.Page
 import com.shifttracker.app.ui.common.PageMargin
+import com.shifttracker.app.ui.common.PlaceFilter
 import com.shifttracker.app.ui.common.PlainCard
-import com.shifttracker.app.ui.common.SourceLegend
 import com.shifttracker.app.ui.common.appViewModel
 import com.shifttracker.app.ui.common.rememberNow
 import com.shifttracker.app.ui.theme.figures
@@ -82,6 +84,9 @@ fun HistoryScreen(
     val now by rememberNow()
     val firstDayOfWeek = LocalFormats.current.firstDayOfWeek
     var onlyDoubtful by rememberSaveable { mutableStateOf(false) }
+    /** The place to show, or null for all. See [ShiftHistory.placeKey]. */
+    var chosenPlace by rememberSaveable { mutableStateOf<String?>(null) }
+    var newestFirst by rememberSaveable { mutableStateOf(true) }
     var span by rememberSaveable { mutableStateOf(Span.MONTH) }
     /** How many weeks or months to go back from the current one. */
     var stepsBack by rememberSaveable { mutableLongStateOf(0) }
@@ -99,12 +104,20 @@ fun HistoryScreen(
         actions = {
             if (current?.shifts?.isNotEmpty() == true) {
                 IconButton(
-                    { open(Screen.Export(period.from?.toEpochDay(), period.to?.toEpochDay())) },
+                    {
+                        open(
+                            Screen.Export(
+                                period.from?.toEpochDay(),
+                                period.to?.toEpochDay(),
+                                chosenPlace,
+                            ),
+                        )
+                    },
                 ) {
                     Icon(painterResource(R.drawable.ic_share), stringResource(R.string.export_title))
                 }
             }
-            // Not a floating button: it would cover the figures of the table.
+            // Not a floating button: it would cover the figures of the list.
             IconButton({ open(Screen.ShiftEditor()) }) {
                 Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add_shift))
             }
@@ -115,100 +128,132 @@ fun HistoryScreen(
         val reasons = remember(shifts, now) { ShiftHistory.reviewReasons(shifts, now) }
         // Once the last doubtful shift is fixed, the filter would leave an empty page behind.
         val filtering = onlyDoubtful && reasons.isNotEmpty()
-        val visible = remember(shifts, reasons, filtering, period) {
+        val places = remember(shifts) { ShiftHistory.placesOf(shifts) }
+        // The last shift at the chosen place may have been deleted.
+        val place = chosenPlace?.takeIf { key -> places.any { it.key == key } }
+        val visible = remember(shifts, reasons, filtering, period, place) {
             shifts.filter {
-                if (filtering) it.id in reasons else ShiftHistory.dayOf(it) in period
+                if (filtering) {
+                    it.id in reasons
+                } else {
+                    ShiftHistory.dayOf(it) in period &&
+                        (place == null || ShiftHistory.placeKey(it) == place)
+                }
             }
         }
-        val weeks = remember(visible, now, firstDayOfWeek) {
-            ShiftHistory.byWeek(visible, firstDayOfWeek, now)
+        // With a single workplace, repeating its name on every row would only be noise.
+        val isTable = !filtering && (place != null || places.size == 1)
+        val showsPay = state.rates.total(visible, now) != null
+        val weeks = remember(visible, now, firstDayOfWeek, newestFirst) {
+            ShiftHistory.byWeek(visible, firstDayOfWeek, now, newestFirst)
         }
-        val table = rememberTableStyle(state.rates, visible)
-        LazyColumn(
+        Column(
             Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(PageMargin, 8.dp, PageMargin, 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (shifts.isEmpty()) {
-                item {
-                    EmptyState(
-                        icon = R.drawable.ic_history,
-                        title = stringResource(R.string.no_shifts),
-                        text = stringResource(R.string.no_shifts_text),
-                    )
-                }
-                return@LazyColumn
-            }
-            item(key = "top") {
-                Column(
-                    Modifier
-                        .widthIn(max = MaxContentWidth)
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp),
-                    Arrangement.spacedBy(12.dp),
-                ) {
-                    if (reasons.isNotEmpty()) {
-                        DoubtfulFilter(filtering, reasons.size) { onlyDoubtful = !filtering }
+            LazyColumn(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(PageMargin, 8.dp, PageMargin, 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (shifts.isEmpty()) {
+                    item {
+                        EmptyState(
+                            icon = R.drawable.ic_history,
+                            title = stringResource(R.string.no_shifts),
+                            text = stringResource(R.string.no_shifts_text),
+                        )
                     }
-                    if (!filtering) {
-                        SpanChoice(span) {
-                            span = it
-                            stepsBack = 0
+                    return@LazyColumn
+                }
+                item(key = "top") {
+                    Column(
+                        Modifier
+                            .widthIn(max = MaxContentWidth)
+                            .fillMaxWidth(),
+                        Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (reasons.isNotEmpty()) {
+                            DoubtfulFilter(filtering, reasons.size) { onlyDoubtful = !filtering }
                         }
-                        if (span != Span.ALL) {
-                            PeriodSwitch(span, period, stepsBack) { stepsBack = it }
+                        if (!filtering) {
+                            SpanChoice(span) {
+                                span = it
+                                stepsBack = 0
+                            }
+                            if (span != Span.ALL) {
+                                PeriodSwitch(span, period, stepsBack) { stepsBack = it }
+                            }
                         }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!filtering && places.size > 1) {
+                                PlaceFilter(places, place, { chosenPlace = it })
+                            }
+                            // The table is sorted by its heading.
+                            if (!isTable) SortChip(newestFirst) { newestFirst = !newestFirst }
+                        }
+                        if (visible.isNotEmpty() && !isTable) Summary(visible, state.rates, now)
                     }
-                    if (visible.isNotEmpty()) Summary(visible, state.rates, now)
                 }
-            }
-            if (visible.isEmpty()) {
-                item(key = "none") {
-                    Text(
-                        stringResource(R.string.no_shifts_in_period),
-                        Modifier.padding(vertical = 32.dp),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
+                if (visible.isEmpty()) {
+                    item(key = "none") {
+                        Text(
+                            stringResource(R.string.no_shifts_in_period),
+                            Modifier.padding(vertical = 32.dp),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    return@LazyColumn
                 }
-                return@LazyColumn
-            }
-            stickyHeader(key = "header") { TableHeader(table) }
-            weeks.forEachIndexed { index, week ->
-                item(key = "week-${week.firstDay}") { WeekRow(week, table, now) }
-                // Oldest first inside a week would jump back and forth, so newest first throughout.
-                val rows = week.days.flatMap { it.shifts }
-                items(rows, key = { it.id }) { shift ->
-                    ShiftTableRow(
-                        shift = shift,
-                        table = table,
-                        reasons = reasons[shift.id].orEmpty(),
-                        now = now,
-                        isLast = index == weeks.lastIndex && shift == rows.last(),
-                    ) { open(Screen.ShiftEditor(shift.id)) }
+                if (isTable) {
+                    val rows = weeks.flatMap { it.days }.flatMap { it.shifts }
+                    stickyHeader(key = "header") {
+                        PlaceTableHeader(showsPay, newestFirst) { newestFirst = !newestFirst }
+                    }
+                    itemsIndexed(rows, key = { _, shift -> shift.id }) { index, shift ->
+                        PlaceTableRow(
+                            shift = shift,
+                            rates = state.rates,
+                            showsPay = showsPay,
+                            reasons = reasons[shift.id].orEmpty(),
+                            now = now,
+                            isShaded = index % 2 == 1,
+                            isLast = index == rows.lastIndex,
+                        ) { open(Screen.ShiftEditor(shift.id)) }
+                    }
+                } else weeks.forEach { week ->
+                    item(key = "week-${week.firstDay}") { WeekRow(week, state.rates, now) }
+                    val rows = week.days.flatMap { it.shifts }
+                    items(rows, key = { it.id }) { shift ->
+                        ShiftRow(
+                            shift = shift,
+                            rates = state.rates,
+                            reasons = reasons[shift.id].orEmpty(),
+                            now = now,
+                            isLast = shift == rows.last(),
+                        ) { open(Screen.ShiftEditor(shift.id)) }
+                    }
                 }
-            }
-            item(key = "legend") {
-                Column(
-                    Modifier
-                        .widthIn(max = MaxContentWidth)
-                        .fillMaxWidth()
-                        .padding(top = 12.dp),
-                    Arrangement.spacedBy(4.dp),
-                ) {
-                    SourceLegend()
-                    if (table.showsPay) {
+                if (showsPay) {
+                    item(key = "note") {
                         Text(
                             stringResource(R.string.pay_note),
+                            Modifier
+                                .widthIn(max = MaxContentWidth)
+                                .fillMaxWidth()
+                                .padding(top = 12.dp),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
             }
+            if (isTable && visible.isNotEmpty()) PlaceTableTotal(visible, state.rates, now)
         }
     }
 }
@@ -223,6 +268,25 @@ private fun DoubtfulFilter(filtering: Boolean, count: Int, onClick: () -> Unit) 
             painterResource(R.drawable.ic_warning),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.tertiary,
+        )
+    },
+)
+
+/** Says which order is in use. A tap turns it around. */
+@Composable
+private fun SortChip(newestFirst: Boolean, onClick: () -> Unit) = FilterChip(
+    selected = false,
+    onClick = onClick,
+    label = {
+        Text(stringResource(if (newestFirst) R.string.newest_first else R.string.oldest_first))
+    },
+    leadingIcon = {
+        Icon(
+            painterResource(R.drawable.ic_arrow_back),
+            contentDescription = null,
+            Modifier
+                .size(18.dp)
+                .rotate(if (newestFirst) -90f else 90f),
         )
     },
 )
@@ -299,6 +363,14 @@ private fun Summary(shifts: List<Shift>, rates: PayRates, now: Instant) {
                 Figure(stringResource(R.string.pay), formats.money(it, rates.currency))
             }
             Figure(stringResource(R.string.report_shifts), shifts.size.toString())
+        }
+        val extra = rates.totalExtra(shifts, now)
+        if (extra > 0) {
+            Text(
+                stringResource(R.string.includes_extra, formats.money(extra, rates.currency)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

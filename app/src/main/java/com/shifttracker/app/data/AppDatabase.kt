@@ -37,10 +37,15 @@ import com.shifttracker.app.model.WorkplaceMonitoring
         TrackingLogEntry::class,
         PlannedShift::class,
     ],
-    version = 3,
+    version = 4,
     // 2: hourly rates and planned shifts. Only new columns and a new table.
     // 3: arrivals wait for a minimum stay, and visits nobody answered for. The same.
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    // 4: unpaid breaks and extra pay. Only new columns.
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3),
+        AutoMigration(from = 3, to = 4),
+    ],
     exportSchema = true,
 )
 @ColumnTypeConverters(Converters::class)

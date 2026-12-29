@@ -50,7 +50,12 @@ sealed interface Screen : NavKey {
 
     /** The days to begin with, counted from 1970. Null means no limit. */
     @Serializable
-    data class Export(val fromDay: Long? = null, val toDay: Long? = null) : Screen
+    data class Export(
+        val fromDay: Long? = null,
+        val toDay: Long? = null,
+        /** Only shifts from this place. See [com.shifttracker.app.domain.ShiftHistory.placeKey]. */
+        val placeKey: String? = null,
+    ) : Screen
 
     @Serializable
     data object TrackingSetup : Screen

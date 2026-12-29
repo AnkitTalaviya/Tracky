@@ -54,12 +54,21 @@ object CsvExport {
         "Hourly rate",
         "Pay",
         "Currency",
+        // New columns go last, so that programs reading the file by position keep working.
+        "Unpaid break (minutes)",
+        "Extra pay",
     )
 
-    fun write(shifts: List<ExportedShift>, now: Instant): String = buildString {
-        append(BYTE_ORDER_MARK)
-        appendRow(columns)
-        shifts.forEach { appendRow(cells(it, now)) }
+    /** Left out if the file is to say nothing about pay. */
+    private val payColumns = setOf("Hourly rate", "Pay", "Currency", "Extra pay")
+
+    fun write(shifts: List<ExportedShift>, now: Instant, includesPay: Boolean): String {
+        val kept = columns.indices.filter { includesPay || columns[it] !in payColumns }
+        return buildString {
+            append(BYTE_ORDER_MARK)
+            appendRow(columns.slice(kept))
+            shifts.forEach { appendRow(cells(it, now).slice(kept)) }
+        }
     }
 
     private fun cells(exported: ExportedShift, now: Instant): List<String> {
@@ -91,6 +100,8 @@ object CsvExport {
             exported.rate?.let { Money.toDecimal(it).toPlainString() }.orEmpty(),
             exported.pay?.let { Money.toDecimal(it).toPlainString() }.orEmpty(),
             exported.currency.orEmpty(),
+            shift.breakMinutes.toString(),
+            exported.extra?.let { Money.toDecimal(it).toPlainString() }.orEmpty(),
         )
     }
 

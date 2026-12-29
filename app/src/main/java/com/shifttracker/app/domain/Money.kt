@@ -35,6 +35,16 @@ object Money {
         return fromDecimal(exact)
     }
 
+    /** What [percent], in thousandths of a percent, of [amount] comes to. */
+    fun percentOf(amount: Long, percent: Long, currency: Currency): Long = fromDecimal(
+        toDecimal(amount).multiply(toDecimal(percent)).movePointLeft(2)
+            .setScale(digits(currency), RoundingMode.HALF_UP),
+    )
+
+    /** To what can be paid out in [currency]. */
+    fun rounded(amount: Long, currency: Currency): Long =
+        fromDecimal(toDecimal(amount).setScale(digits(currency), RoundingMode.HALF_UP))
+
     fun digits(currency: Currency): Int = currency.defaultFractionDigits.coerceIn(0, DECIMALS)
 
     /**
@@ -62,6 +72,12 @@ object Money {
         .toPlainString()
         .replace('.', DecimalFormatSymbols.getInstance(locale).decimalSeparator)
 
+    /** Reads a percentage typed by the user. Null if it is not between 0 and 1000. */
+    fun parsePercent(text: String, locale: Locale): Long? =
+        parseRate(text, locale)?.takeIf { it <= HIGHEST_PERCENT }
+
+    private const val HIGHEST_PERCENT = 1_000_000L
+
     private val RATE = Regex("""[0-9]{1,9}([.,][0-9]{1,3})?""")
 }
 
@@ -85,14 +101,29 @@ data class PayRates(
 
     fun rateOf(shift: Shift): Long? = shift.hourlyRate ?: usualRate(shift.workplaceId)
 
-    /** Null if there is no rate, or the shift has no known end. */
-    fun payOf(shift: Shift, now: Instant): Long? {
+    /** Hours times rate. Null if there is no rate, or the shift has no known end. */
+    fun basePayOf(shift: Shift, now: Instant): Long? {
         val rate = rateOf(shift) ?: return null
         val worked = shift.duration(now) ?: return null
         return Money.pay(rate, worked, currency)
     }
 
+    /** The extra pay of a shift. Null if it has none, or if it cannot be worked out. */
+    fun extraOf(shift: Shift, now: Instant): Long? {
+        if (shift.duration(now) == null) return null
+        return shift.extraAmount?.let { Money.rounded(it, currency) } ?: shift.extraPercent?.let { percent ->
+            basePayOf(shift, now)?.let { Money.percentOf(it, percent, currency) }
+        }
+    }
+
+    /** Everything earned with a shift. Null if nothing is known about its pay. */
+    fun payOf(shift: Shift, now: Instant): Long? =
+        listOfNotNull(basePayOf(shift, now), extraOf(shift, now)).takeIf { it.isNotEmpty() }?.sum()
+
     /** Null if none of the shifts has a rate. Nothing earned must not look like an unknown rate. */
     fun total(shifts: List<Shift>, now: Instant): Long? =
         shifts.mapNotNull { payOf(it, now) }.takeIf { it.isNotEmpty() }?.sum()
+
+    fun totalExtra(shifts: List<Shift>, now: Instant): Long =
+        shifts.sumOf { extraOf(it, now) ?: 0 }
 }

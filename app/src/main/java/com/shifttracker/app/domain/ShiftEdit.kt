@@ -1,5 +1,6 @@
 package com.shifttracker.app.domain
 
+import java.time.Duration
 import java.time.Instant
 
 /** The end of a shift as chosen in the editor. */
@@ -18,15 +19,23 @@ data class ShiftEdit(
     val start: Instant,
     val end: EndChoice,
     val notes: String,
-    /** Only for this shift. Null follows the usual rate. */
-    val hourlyRate: Long? = null,
+    val breakMinutes: Int = 0,
+    /** At most one of the two is set. See [com.shifttracker.app.model.Shift]. */
+    val extraPercent: Long? = null,
+    val extraAmount: Long? = null,
+    /** Drops a rate kept from before a raise, so that the shift is paid at today's rate. */
+    val useCurrentRate: Boolean = false,
 ) {
     fun problem(now: Instant): EditProblem? = when {
         start > now -> EditProblem.START_IN_FUTURE
         end is EndChoice.At && end.time <= start -> EditProblem.END_BEFORE_START
         end is EndChoice.At && end.time > now -> EditProblem.END_IN_FUTURE
+        end is EndChoice.At && breakMinutes > 0 &&
+            Duration.between(start, end.time).toMinutes() <= breakMinutes ->
+            EditProblem.BREAK_TOO_LONG
+
         else -> null
     }
 }
 
-enum class EditProblem { START_IN_FUTURE, END_BEFORE_START, END_IN_FUTURE }
+enum class EditProblem { START_IN_FUTURE, END_BEFORE_START, END_IN_FUTURE, BREAK_TOO_LONG }

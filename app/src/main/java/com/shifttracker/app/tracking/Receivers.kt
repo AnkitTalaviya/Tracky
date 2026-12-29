@@ -26,7 +26,10 @@ private const val TAG = "ShiftTracker"
 /** Android gives a receiver about ten seconds. Stay below that and let a job finish the rest. */
 private const val RECEIVER_TIMEOUT_MILLIS = 8_000L
 
-/** Runs [work] after onReceive has returned. The process stays alive until it is done. */
+/**
+ * Runs [work] after onReceive has returned. Android keeps the process alive until it is done or the
+ * time is up. Slow work is not cancelled then, because that would lose an arrival or departure.
+ */
 internal fun BroadcastReceiver.runInBackground(
     context: Context,
     work: suspend (AppContainer) -> Unit,
@@ -34,16 +37,21 @@ internal fun BroadcastReceiver.runInBackground(
     val container = context.container
     val result = goAsync()
     container.scope.launch {
+        val job = launch {
+            try {
+                work(container)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Background work failed", e)
+            }
+        }
         try {
             val finished = withTimeoutOrNull(RECEIVER_TIMEOUT_MILLIS) {
-                work(container)
+                job.join()
                 true
             }
             if (finished == null) container.jobs.retrySoon()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Background work failed", e)
         } finally {
             result.finish()
         }

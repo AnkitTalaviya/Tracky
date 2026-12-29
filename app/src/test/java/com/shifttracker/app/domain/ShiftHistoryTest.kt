@@ -49,6 +49,37 @@ class ShiftHistoryTest {
     }
 
     @Test
+    fun `oldest first turns weeks, days and shifts around`() {
+        val shifts = listOf(
+            shift(1, "2026-12-07T08:00", "2026-12-07T12:00"),
+            shift(2, "2026-12-07T13:00", "2026-12-07T17:00"),
+            shift(3, "2026-12-13T09:00", "2026-12-13T10:00"),
+            shift(4, "2026-12-14T09:00", "2026-12-14T10:30"),
+        )
+        fun order(newestFirst: Boolean) =
+            ShiftHistory.byWeek(shifts, DayOfWeek.MONDAY, now, newestFirst)
+                .flatMap { it.days }.flatMap { it.shifts }.map { it.id }
+        assertThat(order(newestFirst = false)).containsExactly(1L, 2L, 3L, 4L).inOrder()
+        assertThat(order(newestFirst = true)).containsExactly(4L, 3L, 2L, 1L).inOrder()
+    }
+
+    @Test
+    fun `places include deleted workplaces and shifts without one`() {
+        val office = shift(1, "2026-12-07T08:00", "2026-12-07T12:00")
+        val shifts = listOf(
+            office.copy(workplaceId = null, workplaceName = null),
+            office,
+            office.copy(id = 2),
+            office.copy(workplaceId = null, workplaceName = "bar"),
+        )
+        assertThat(ShiftHistory.placesOf(shifts)).containsExactly(
+            Place("name:bar", "bar"),
+            Place("id:1", "Office"),
+            Place("none", null),
+        ).inOrder()
+    }
+
+    @Test
     fun `weeks can start on Sunday`() {
         val weeks = ShiftHistory.byWeek(
             listOf(shift(1, "2026-12-13T09:00", "2026-12-13T10:00")),
@@ -117,5 +148,8 @@ class ShiftHistoryTest {
         assertThat(problem("2026-12-19T09:00", EndChoice.At(at("2026-12-21T09:00"))))
             .isEqualTo(EditProblem.END_IN_FUTURE)
         assertThat(problem("2026-12-19T09:00", EndChoice.At(at("2026-12-19T17:00")))).isNull()
+        val short = ShiftEdit(null, at("2026-12-19T09:00"), EndChoice.At(at("2026-12-19T09:30")), "")
+        assertThat(short.copy(breakMinutes = 30).problem(now)).isEqualTo(EditProblem.BREAK_TOO_LONG)
+        assertThat(short.copy(breakMinutes = 15).problem(now)).isNull()
     }
 }

@@ -46,6 +46,9 @@ object JsonExport {
             hourlyRate = exported.rate?.let { Money.toDecimal(it).toPlainString() },
             pay = exported.pay?.let { Money.toDecimal(it).toPlainString() },
             currency = exported.currency,
+            unpaidBreakMinutes = shift.breakMinutes,
+            extraPay = exported.extra?.let { Money.toDecimal(it).toPlainString() },
+            extraPercent = shift.extraPercent?.let { Money.toDecimal(it).toPlainString() },
             toCheck = exported.reasons.map { it.name.lowercase() },
             notes = shift.notes,
             changes = exported.changes.map(::record),
@@ -95,8 +98,12 @@ object JsonExport {
         val durationMinutes: Long?,
         /** Decimal numbers as text, so that no program rounds them. */
         val hourlyRate: String?,
+        /** Includes the extra pay. */
         val pay: String?,
         val currency: String?,
+        val unpaidBreakMinutes: Int,
+        val extraPay: String?,
+        val extraPercent: String?,
         val toCheck: List<String>,
         val notes: String,
         val changes: List<ChangeRecord>,

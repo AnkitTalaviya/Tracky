@@ -13,6 +13,7 @@ import com.shifttracker.app.model.Shift
 import com.shifttracker.app.model.ShiftTime
 import com.shifttracker.app.model.TimeSource
 import java.io.OutputStream
+import java.time.Duration
 import java.time.ZoneId
 
 /** The history as a table to print or hand in. Sizes are in points, 72 to the inch. */
@@ -120,6 +121,12 @@ class PdfExport(private val labels: ReportLabels, private val formats: Formats) 
         val shift = exported.shift
         val details = buildList {
             exported.reasons.forEach { add(labels.reason(it)) }
+            if (shift.breakMinutes > 0) {
+                add(labels.of(R.string.break_of, formats.duration(Duration.ofMinutes(shift.breakMinutes.toLong()))))
+            }
+            exported.extra?.let {
+                add(labels.of(R.string.extra_of, formats.money(it, report.rates.currency)))
+            }
             if (shift.notes.isNotBlank()) add(shift.notes.replace(Regex("\\s+"), " "))
         }.joinToString(" · ")
         val height = if (details.isEmpty()) ROW_HEIGHT else ROW_HEIGHT + 11f
@@ -175,7 +182,8 @@ class PdfExport(private val labels: ReportLabels, private val formats: Formats) 
         val from = report.period.from ?: days.minOrNull()
         val to = report.period.to ?: days.maxOrNull()
         if (from == null || to == null) return labels[R.string.no_shifts]
-        return labels.of(R.string.time_range, formats.fullDate(from), formats.fullDate(to))
+        val range = labels.of(R.string.time_range, formats.fullDate(from), formats.fullDate(to))
+        return listOfNotNull(range, report.placeName).joinToString(" · ")
     }
 
     private fun time(time: ShiftTime, zone: ZoneId): String {

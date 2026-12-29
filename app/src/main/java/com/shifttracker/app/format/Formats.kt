@@ -145,6 +145,11 @@ class Formats(private val resources: Resources, private val is24Hour: Boolean) {
 
     fun parseRate(text: String): Long? = Money.parseRate(text, locale)
 
+    fun parsePercent(text: String): Long? = Money.parsePercent(text, locale)
+
+    /** "12.5%" */
+    fun percent(percent: Long): String = Money.editable(percent, locale) + "%"
+
     fun editableRate(rate: Long): String = Money.editable(rate, locale)
 
     fun currencyName(currency: Currency): String = resources.getString(

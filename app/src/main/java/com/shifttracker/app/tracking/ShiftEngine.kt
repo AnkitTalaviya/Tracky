@@ -300,7 +300,9 @@ class ShiftEngine(
                 end = (edit.end as? EndChoice.At)?.let { ShiftTime.manual(it.time) },
                 activeSlot = null,
                 notes = edit.notes.trim(),
-                hourlyRate = edit.hourlyRate,
+                breakMinutes = edit.breakMinutes,
+                extraPercent = edit.extraPercent,
+                extraAmount = edit.extraAmount,
             ),
         )
     }
@@ -333,7 +335,11 @@ class ShiftEngine(
                 else old.scheduledEnd,
             returnDeadline = null,
             notes = edit.notes.trim(),
-            hourlyRate = edit.hourlyRate,
+            // A rate kept from before a raise belongs to the workplace where the shift was.
+            hourlyRate = old.hourlyRate.takeIf { sameWorkplace && !edit.useCurrentRate },
+            breakMinutes = edit.breakMinutes,
+            extraPercent = edit.extraPercent,
+            extraAmount = edit.extraAmount,
         )
         shifts.update(updated)
         recordDifferences(old, updated)
@@ -821,6 +827,12 @@ class ShiftEngine(
             }
             if (old.hourlyRate != new.hourlyRate) {
                 record(old.id, ChangeKind.RATE, old.hourlyRate, new.hourlyRate)
+            }
+            if (old.breakMinutes != new.breakMinutes) {
+                record(old.id, ChangeKind.BREAK, old.breakMinutes, new.breakMinutes)
+            }
+            if (old.extraPercent != new.extraPercent || old.extraAmount != new.extraAmount) {
+                record(old.id, ChangeKind.EXTRA)
             }
         }
 
