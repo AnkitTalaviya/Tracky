@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -26,6 +27,7 @@ import com.shifttracker.app.R
 import com.shifttracker.app.container
 import com.shifttracker.app.domain.PayRules
 import com.shifttracker.app.format.AppLanguage
+import com.shifttracker.app.format.Formats
 import com.shifttracker.app.model.Appearance
 import com.shifttracker.app.model.DayOffKind
 import com.shifttracker.app.model.PlannedShift
@@ -109,9 +111,12 @@ class AppFlowTest {
     fun a_day_off_is_entered_from_the_schedule_and_paid_in_the_history() {
         addPlace("Cafe")
         tab(R.string.tab_schedule)
-        waitFor(hasContentDescription(text(R.string.add_shift)))
-        screen.onNode(hasContentDescription(text(R.string.add_shift))).performClick()
-        tap(text(R.string.add_off_option))
+        tap(text(R.string.day_off))
+        // A free day that is over leads straight to the form, because no shift can be planned on it.
+        screen.waitForIdle()
+        if (screen.onAllNodesWithText(text(R.string.add_off_option)).fetchSemanticsNodes().isNotEmpty()) {
+            tap(text(R.string.add_off_option))
+        }
         tap(text(R.string.off_sick))
         tap(text(R.string.save))
         screen.waitUntil(10_000) { runBlocking { app.database.daysOff().all().size == 1 } }
@@ -122,6 +127,31 @@ class AppFlowTest {
         tab(R.string.tab_history)
         waitFor(hasText(text(R.string.off_sick)))
         waitFor(hasText("80.00", substring = true) or hasText("80,00", substring = true))
+    }
+
+    @Test
+    fun one_tap_on_plus_adds_the_same_shift_to_several_days() {
+        val place = addPlace("Cafe")
+        val month = LocalDate.now().withDayOfMonth(1).plusMonths(1)
+        val days = listOf(3L, 4L, 11L, 20L).map(month::plusDays)
+        tab(R.string.tab_schedule)
+        val plus = hasContentDescription(text(R.string.add_shifts))
+        waitFor(plus)
+        screen.onNode(plus).performClick()
+        // Nothing is chosen for the user, not even today.
+        waitFor(hasText(text(R.string.save)) and isNotEnabled())
+        screen.onNode(hasContentDescription(text(R.string.later))).performClick()
+        val formats = Formats.of(screen.activity)
+        for (day in days + days[1]) {
+            screen.onNode(hasContentDescription(formats.day(day))).performScrollTo().performClick()
+        }
+        tap(text(R.string.save))
+        val expected = days - days[1]
+        screen.waitUntil(10_000) { runBlocking { app.database.plannedShifts().all().size == expected.size } }
+        val saved = runBlocking { app.database.plannedShifts().all() }
+        assertThat(saved.map { it.date }).containsExactlyElementsIn(expected).inOrder()
+        assertThat(saved.map { Triple(it.workplaceId, it.startTime, it.endTime) }.toSet())
+            .containsExactly(Triple(place, LocalTime.of(9, 0), LocalTime.of(17, 0)))
     }
 
     @Test

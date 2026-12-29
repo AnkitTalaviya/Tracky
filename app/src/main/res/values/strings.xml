@@ -716,4 +716,12 @@
         <item quantity="one">You already worked on one of the chosen days. The shift and the day off are both paid.</item>
         <item quantity="other">You already worked on %d of these days. The shifts and the days off are both paid.</item>
     </plurals>
+    <string name="add_shifts">Add shifts</string>
+    <string name="choose_days">Tap all the days you work</string>
+    <string name="days_marked">Days in light green already have a shift.</string>
+    <string name="weekly_instead">Same days every week? Set a weekly shift</string>
+    <plurals name="days_chosen">
+        <item quantity="one">%d day chosen</item>
+        <item quantity="other">%d days chosen</item>
+    </plurals>
 </resources>

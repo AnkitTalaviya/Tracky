@@ -180,12 +180,9 @@ fun ScheduleScreen(
                 Icon(painterResource(R.drawable.ic_group), stringResource(R.string.share_schedule))
             }
             IconButton(
-                {
-                    // In the month, the chosen day is the one the user is thinking of.
-                    adding = if (view == View.MONTH && selected >= today) selected else today.plusDays(1)
-                },
+                { open(Screen.AddShifts(month = maxOf(from, today).toEpochDay())) },
             ) {
-                Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add_shift))
+                Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add_shifts))
             }
         },
     ) {
@@ -298,7 +295,7 @@ fun ScheduleScreen(
             title = formats.day(day),
             text = null,
             options = listOf(
-                stringResource(R.string.add_shift) to { open(Screen.PlanEditor(day = day.toEpochDay())) },
+                stringResource(R.string.add_shift) to { open(Screen.AddShifts(day.toEpochDay(), day.toEpochDay())) },
                 stringResource(R.string.add_off_option) to { addDayOff(day) },
             ),
             onDismiss = { adding = null },

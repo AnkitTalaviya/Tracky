@@ -1,5 +1,6 @@
 package com.shifttracker.app.plans
 
+import androidx.room3.withWriteTransaction
 import com.shifttracker.app.data.AppDatabase
 import com.shifttracker.app.domain.Plans
 import com.shifttracker.app.domain.ScheduleCalendar
@@ -48,10 +49,7 @@ class PlanRepository(
     suspend fun get(id: Long): PlannedShift? = plans.get(id)
 
     suspend fun save(planned: PlannedShift): Long {
-        val now = clock.instant()
-        // Saving a plan whose reminder time has passed must not set it off on the spot.
-        val hasPassed = Plans.reminderAt(planned, currentZone())?.let { it <= now } ?: false
-        val prepared = planned.copy(reminderHandledAt = if (hasPassed) now else null)
+        val prepared = prepared(planned)
         val id = if (planned.id == 0L) {
             plans.insert(prepared)
         } else {
@@ -61,6 +59,19 @@ class PlanRepository(
         }
         syncReminders()
         return id
+    }
+
+    /** Adds all of [shifts] or, if something goes wrong, none. */
+    suspend fun addAll(shifts: List<PlannedShift>) {
+        database.withWriteTransaction { shifts.forEach { plans.insert(prepared(it)) } }
+        syncReminders()
+    }
+
+    /** Saving a plan whose reminder time has passed must not set it off on the spot. */
+    private fun prepared(planned: PlannedShift): PlannedShift {
+        val now = clock.instant()
+        val hasPassed = Plans.reminderAt(planned, currentZone())?.let { it <= now } ?: false
+        return planned.copy(reminderHandledAt = if (hasPassed) now else null)
     }
 
     suspend fun delete(id: Long) {

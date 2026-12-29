@@ -57,7 +57,8 @@ private val LEAD_TIMES = listOf(0, 5, 10, 15, 30, 45, 60, 90, 120, 180, 360, 720
 fun ReminderCard(
     minutes: Int?,
     kind: ReminderKind,
-    start: Instant,
+    /** Null if the reminder is for several shifts. */
+    start: Instant?,
     zone: ZoneId,
     now: Instant,
     onMinutesChange: (Int?) -> Unit,
@@ -96,8 +97,8 @@ fun ReminderCard(
                     )
                 }
             }
-            val at = start.minus(Duration.ofMinutes(minutes.toLong()))
-            Text(
+            val at = start?.minus(Duration.ofMinutes(minutes.toLong()))
+            if (at != null) Text(
                 if (at <= now) {
                     stringResource(R.string.reminder_passed)
                 } else {

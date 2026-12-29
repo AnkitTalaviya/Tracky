@@ -61,6 +61,10 @@ sealed interface Screen : NavKey {
     @Serializable
     data class DayOffEditor(val id: Long? = null, val day: Long? = null) : Screen
 
+    /** New shifts on as many days as wanted. [day] is chosen from the start, [month] is any day in it. */
+    @Serializable
+    data class AddShifts(val month: Long, val day: Long? = null) : Screen
+
     @Serializable
     data object ExtraPay : Screen
 

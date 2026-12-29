@@ -715,4 +715,12 @@
         <item quantity="one">An einem der gewählten Tage hast du schon gearbeitet. Schicht und freier Tag werden beide bezahlt.</item>
         <item quantity="other">An %d dieser Tage hast du schon gearbeitet. Schichten und freie Tage werden beide bezahlt.</item>
     </plurals>
+    <string name="add_shifts">Schichten hinzufügen</string>
+    <string name="choose_days">Tippe auf alle Tage, an denen du arbeitest</string>
+    <string name="days_marked">An hellgrünen Tagen hast du schon eine Schicht.</string>
+    <string name="weekly_instead">Jede Woche gleich? Wöchentliche Schicht anlegen</string>
+    <plurals name="days_chosen">
+        <item quantity="one">%d Tag ausgewählt</item>
+        <item quantity="other">%d Tage ausgewählt</item>
+    </plurals>
 </resources>

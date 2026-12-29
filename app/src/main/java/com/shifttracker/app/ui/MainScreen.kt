@@ -1,6 +1,7 @@
 package com.shifttracker.app.ui
 
 import com.shifttracker.app.ui.settings.ExtraPayScreen
+import com.shifttracker.app.ui.schedule.AddShiftsScreen
 import com.shifttracker.app.ui.schedule.DayOffEditorScreen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -111,6 +112,17 @@ private fun Navigator.entries(): List<NavEntry<NavKey>> {
                     it.replaces,
                 ),
                 ::back,
+            )
+        }
+        entry<Screen.AddShifts> {
+            AddShiftsScreen(
+                day = it.day?.let(LocalDate::ofEpochDay),
+                month = LocalDate.ofEpochDay(it.month),
+                onRepeat = {
+                    back()
+                    open(Screen.PlanEditor(repeats = true))
+                },
+                onClose = ::back,
             )
         }
         entry<Screen.DayOffEditor> {

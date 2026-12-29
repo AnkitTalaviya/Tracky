@@ -111,6 +111,20 @@ class PlanRepositoryTest {
     }
 
     @Test
+    fun each_of_several_shifts_added_at_once_gets_its_own_reminder() = runBlocking<Unit> {
+        now = bed.time("Mon 08:30")
+        plans.addAll(listOf(plan(7), plan(9), plan(8)))
+        assertThat(bed.database.plannedShifts().all().map { it.date.dayOfMonth }).containsExactly(7, 8, 9).inOrder()
+        // The one for Monday would have been at 08:00.
+        assertThat(shown).isEmpty()
+        assertThat(alarm?.first).isEqualTo(bed.time("Tue 08:00"))
+        now = bed.time("Tue 08:00")
+        plans.syncReminders()
+        assertThat(shown).hasSize(1)
+        assertThat(alarm?.first).isEqualTo(bed.time("Wed 08:00"))
+    }
+
+    @Test
     fun arriving_for_a_planned_shift_starts_it() = runBlocking {
         val office = bed.addWorkplace()
         plans.save(plan(12, workplaceId = office))

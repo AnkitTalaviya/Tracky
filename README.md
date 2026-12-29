@@ -50,7 +50,7 @@ Execution, Deployment > Build Tools > Gradle > Gradle JDK**.
    selects that place and fills in its name.
 3. Adjust the radius if needed. 150 m suits most places. Below that, Android misses more arrivals.
    Tap **Save**.
-4. In **Schedule**, tap **+**, set your start and end times, turn on **Repeat every week** and choose
+4. In **Schedule**, tap **+** and then **Set a weekly shift**. Set your start and end times and choose
    your workdays. Arriving from an hour before the start until the end counts
    as coming to that shift.
 5. On **Home**, tap **Turn on** and follow the steps. For background location, choose **Allow all
@@ -68,9 +68,10 @@ themselves. The exact arrival and departure times always stay with the shift.
 **Schedule** is one calendar, by **Week** or **Month**. The arrows lead to the weeks and months ahead.
 Tap a day to add a shift, or to change one.
 
+- **+** adds the same shift to as many days as you like: tap them in the calendar and set the hours once.
 - A shift takes place once, or every week on the days you choose, for good or until the end of a month.
 - For a weekly shift, you can change or take off a single day without touching the other weeks.
-- **Vacation, sick days and public holidays** are entered the same way: tap a day, or **+**, and choose
+- **Vacation, sick days and public holidays** are entered by tapping a day in the schedule. Choose
   the days and the paid hours. Weekly shifts do not count on these days, and are back if you delete the
   entry.
 
