@@ -3,4 +3,10 @@
     <color name="brand">#00694D</color>
     <!-- The same as the Compose background, so nothing flashes while the app starts. -->
     <color name="window_background">#F2F8F5</color>
+    <!-- The widget uses the app's own colors, see Color.kt. -->
+    <color name="widget_container">#FFFFFF</color>
+    <color name="widget_text">#181C1B</color>
+    <color name="widget_muted">#424E49</color>
+    <color name="widget_button">#00694D</color>
+    <color name="widget_on_button">#FFFFFF</color>
 </resources>

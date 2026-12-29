@@ -26,6 +26,7 @@ import com.shifttracker.app.ui.history.ShiftEditorScreen
 import com.shifttracker.app.ui.home.HomeScreen
 import com.shifttracker.app.ui.schedule.ScheduleEditorScreen
 import com.shifttracker.app.ui.schedule.ScheduleScreen
+import com.shifttracker.app.ui.schedule.ShareScreen
 import com.shifttracker.app.ui.settings.HowItWorksScreen
 import com.shifttracker.app.ui.settings.LicencesScreen
 import com.shifttracker.app.ui.settings.SettingsScreen
@@ -101,8 +102,16 @@ private fun Navigator.entries(): List<NavEntry<NavKey>> {
             ShiftEditorScreen(it.id?.let(EditorTarget::Recorded) ?: EditorTarget.New, ::back)
         }
         entry<Screen.PlanEditor> {
-            ShiftEditorScreen(it.id?.let(EditorTarget::Planned) ?: EditorTarget.NewPlan, ::back)
+            ShiftEditorScreen(
+                it.id?.let(EditorTarget::Planned) ?: EditorTarget.NewPlan(
+                    it.day?.let(LocalDate::ofEpochDay),
+                    it.repeats,
+                    it.replaces,
+                ),
+                ::back,
+            )
         }
+        entry<Screen.ShareSchedule> { ShareScreen(onClose = ::back) }
         entry<Screen.Export> {
             val period = Period(it.fromDay?.let(LocalDate::ofEpochDay), it.toDay?.let(LocalDate::ofEpochDay))
             ExportScreen(period, it.placeKey, onClose = ::back)

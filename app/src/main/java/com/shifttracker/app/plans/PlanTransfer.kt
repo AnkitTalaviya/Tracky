@@ -13,6 +13,7 @@ import com.shifttracker.app.pay.PayRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.time.Clock
 import java.time.ZoneId
@@ -23,13 +24,14 @@ class ImportPreview(
     val newWorkplaces: Int,
     val newSchedules: Int,
     val newPlanned: Int,
+    val newShifts: Int,
 ) {
     val isEmpty: Boolean
-        get() = newWorkplaces + newSchedules + newPlanned == 0 && !contents.hasRates
+        get() = newWorkplaces + newSchedules + newPlanned + newShifts == 0 && !contents.hasRates
 }
 
 /**
- * Moves schedule and pay between phones.
+ * Moves schedule and pay between phones, and makes and restores full backups.
  *
  * An import only adds: a workplace with a known name keeps its location, and entries that exist
  * already are skipped, so importing the same file twice changes nothing. Rates are the exception.
@@ -43,20 +45,35 @@ class PlanTransfer(
     private val afterImport: suspend () -> Unit,
     private val clock: Clock = Clock.systemUTC(),
 ) {
-    suspend fun text(): String {
+    /** @param withShifts makes a full backup. A shift that is still running is left out. */
+    suspend fun text(withShifts: Boolean = false): String {
+        return PlanFile.write(contents(withShifts), clock.instant())
+    }
+
+    suspend fun contents(withShifts: Boolean): PlanContents {
         val now = clock.instant()
         val zone = ZoneId.systemDefault()
-        return PlanFile.write(
-            PlanContents(
-                pay = settings.pay.first(),
-                workplaces = database.workplaces().all(),
-                schedules = database.schedules().all(),
-                planned = database.plannedShifts().all()
-                    .filter { ScheduleCalendar.occurrence(it, zone).end > now },
-            ),
-            now,
+        return PlanContents(
+            pay = settings.pay.first(),
+            workplaces = database.workplaces().all(),
+            schedules = database.schedules().all(),
+            planned = database.plannedShifts().all()
+                .filter { ScheduleCalendar.occurrence(it, zone).end > now },
+            shifts = if (withShifts) savedShifts() else null,
         )
     }
+
+    private suspend fun savedShifts(): List<SavedShift> {
+        val rates = pay.currentRates()
+        val changes = database.shifts().allChanges().groupBy { it.shiftId }
+        return database.shifts().all().filter { !it.isActive }.map { shift ->
+            // With its rate written down, a shift is worth the same whatever the other phone uses.
+            SavedShift(shift.copy(hourlyRate = rates.rateOf(shift)), changes[shift.id].orEmpty())
+        }
+    }
+
+    /** From now on, the reminder to back up waits again. */
+    suspend fun backupSaved() = settings.setBackupSaved(clock.instant())
 
     /** Throws [PlanFileException] for an unsuitable file and [IOException] for an unreadable one. */
     suspend fun preview(file: Uri): ImportPreview {
@@ -65,15 +82,17 @@ class PlanTransfer(
                 val stream = contentResolver.openInputStream(file)
                     ?: throw IOException("The file could not be opened")
                 stream.use {
-                    val bytes = ByteArray(LARGEST_FILE + 1)
-                    var size = 0
-                    while (size < bytes.size) {
-                        val read = it.read(bytes, size, bytes.size - size)
+                    val bytes = ByteArrayOutputStream()
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        val read = it.read(buffer)
                         if (read < 0) break
-                        size += read
+                        bytes.write(buffer, 0, read)
+                        if (bytes.size() > LARGEST_FILE) {
+                            throw PlanFileException("The file is too large")
+                        }
                     }
-                    if (size > LARGEST_FILE) throw PlanFileException("The file is too large")
-                    String(bytes, 0, size, Charsets.UTF_8)
+                    bytes.toByteArray().decodeToString()
                 }
             } catch (e: SecurityException) {
                 throw IOException("Access to the file was refused", e)
@@ -89,6 +108,7 @@ class PlanTransfer(
             additions.workplaces.size,
             additions.schedules.size,
             additions.planned.size,
+            additions.shifts.size,
         )
     }
 
@@ -117,11 +137,23 @@ class PlanTransfer(
                 val workplaceId = planned.workplaceId?.let { ids.getValue(it) }
                 database.plannedShifts().insert(planned.copy(workplaceId = workplaceId))
             }
+            val names = database.workplaces().all().associate { it.id to it.name }
+            for (saved in additions.shifts) {
+                val workplaceId = saved.shift.workplaceId?.let { ids.getValue(it) }
+                val shift = saved.shift.copy(
+                    workplaceId = workplaceId,
+                    workplaceName = names[workplaceId] ?: saved.shift.workplaceName,
+                )
+                val id = database.shifts().insert(shift)
+                database.shifts().insertChanges(saved.changes.map { it.copy(shiftId = id) })
+            }
         }
         if (contents.hasRates) {
             pay.setCurrency(contents.pay.currency)
             contents.pay.hourlyRate?.let { pay.setStandardRate(it, keepEarlierPay = true) }
         }
+        // These shifts are safe in the file they came from.
+        if (contents.shifts != null) backupSaved()
         afterImport()
     }
 
@@ -131,7 +163,11 @@ class PlanTransfer(
         val workplaces: List<Workplace>,
         val schedules: List<Schedule>,
         val planned: List<PlannedShift>,
+        val shifts: List<SavedShift>,
     )
+
+    private fun Schedule.key(workplaceId: Long?) =
+        listOf(workplaceId, days, startTime, endTime, firstDate, lastDate)
 
     private suspend fun additions(contents: PlanContents): Additions {
         val now = clock.instant()
@@ -142,14 +178,19 @@ class PlanTransfer(
                 ?.let { place.id to it.id }
         }.toMap()
         val schedules = database.schedules().all()
-            .map { listOf(it.workplaceId, it.days, it.startTime, it.endTime) }.toSet()
+            .map { it.key(it.workplaceId) }.toSet()
         val planned = database.plannedShifts().all()
             .map { listOf(it.workplaceId, it.date, it.startTime, it.endTime) }.toSet()
+        // A shift that was corrected after the backup still has its start or its end in common.
+        val recorded = database.shifts().all()
+        val spans = recorded.map { it.start.at to it.end?.at }.toSet()
+        val starts = recorded.map { it.workplaceId to it.start.at }.toSet()
+        val ends = recorded.mapNotNull { shift -> shift.end?.let { shift.workplaceId to it.at } }.toSet()
         return Additions(
             knownIds = knownIds,
             workplaces = contents.workplaces.filter { it.id !in knownIds },
             schedules = contents.schedules.filter {
-                listOf(knownIds[it.workplaceId], it.days, it.startTime, it.endTime) !in schedules
+                it.key(knownIds[it.workplaceId]) !in schedules
             },
             planned = contents.planned.filter {
                 // Null means "no workplace" here, so an unknown one must not look the same.
@@ -157,10 +198,19 @@ class PlanTransfer(
                 val key = listOf(knownIds[it.workplaceId], it.date, it.startTime, it.endTime)
                 (isNewPlace || key !in planned) && ScheduleCalendar.occurrence(it, zone).end > now
             },
+            shifts = contents.shifts.orEmpty().filter { (shift, _) ->
+                val isNewPlace = shift.workplaceId != null && shift.workplaceId !in knownIds
+                val place = knownIds[shift.workplaceId]
+                (shift.start.at to shift.end?.at) !in spans && (
+                    isNewPlace ||
+                        (place to shift.start.at) !in starts &&
+                        (shift.end == null || (place to shift.end.at) !in ends)
+                    )
+            },
         )
     }
 
     private companion object {
-        const val LARGEST_FILE = 2 * 1024 * 1024
+        const val LARGEST_FILE = 32 * 1024 * 1024
     }
 }

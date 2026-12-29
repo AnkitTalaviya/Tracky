@@ -1,11 +1,13 @@
 package com.shifttracker.app.model
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.ForeignKey
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
 import java.time.DayOfWeek
 import java.time.Duration
+import java.time.LocalDate
 import java.time.LocalTime
 
 /**
@@ -34,11 +36,22 @@ data class Schedule(
     val startTime: LocalTime,
     /** An end at or before [startTime] belongs to the following day. */
     val endTime: LocalTime,
-    /** How long before the start an arrival may already start the shift. */
+    /**
+     * How long before the start an arrival may already start the shift. The editor always uses the
+     * defaults for this and [windowAfterMinutes]; other values come from older versions.
+     */
     val windowBeforeMinutes: Int = DEFAULT_WINDOW_BEFORE_MINUTES,
     /** How long after the start an arrival still starts the shift. Null means until the shift ends. */
     val windowAfterMinutes: Int? = null,
+    /** The first and last day a shift may start on. Null means no limit. */
+    val firstDate: LocalDate? = null,
+    val lastDate: LocalDate? = null,
+    /** Single days taken out of the series, because the user is off or works other hours. */
+    @ColumnInfo(defaultValue = "") val skippedDates: Set<LocalDate> = emptySet(),
 ) {
+    fun startsOn(date: LocalDate): Boolean = date.dayOfWeek in days && date !in skippedDates &&
+        (firstDate == null || date >= firstDate) && (lastDate == null || date <= lastDate)
+
     val endsNextDay: Boolean
         get() = endTime <= startTime
 

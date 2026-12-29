@@ -34,10 +34,19 @@ class Converters {
     fun idToZone(value: String): ZoneId = ZoneId.of(value)
 
     @ColumnTypeConverter
-    fun dateToEpochDay(value: LocalDate): Long = value.toEpochDay()
+    fun optionalDateToEpochDay(value: LocalDate?): Long? = value?.toEpochDay()
 
     @ColumnTypeConverter
-    fun epochDayToDate(value: Long): LocalDate = LocalDate.ofEpochDay(value)
+    fun epochDayToOptionalDate(value: Long?): LocalDate? = value?.let(LocalDate::ofEpochDay)
+
+    /** Days since 1970, separated by commas. */
+    @ColumnTypeConverter
+    fun datesToText(value: Set<LocalDate>): String =
+        value.map { it.toEpochDay() }.sorted().joinToString(",")
+
+    @ColumnTypeConverter
+    fun textToDates(value: String): Set<LocalDate> = value.split(",").filter { it.isNotEmpty() }
+        .mapTo(mutableSetOf()) { LocalDate.ofEpochDay(it.toLong()) }
 
     /** Monday is bit 0, Sunday is bit 6. */
     @ColumnTypeConverter

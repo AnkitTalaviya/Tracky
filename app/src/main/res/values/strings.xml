@@ -115,7 +115,7 @@
     <string name="edit_workplace">Edit workplace</string>
     <string name="delete_workplace">Delete workplace</string>
     <string name="delete_workplace_title">Delete %1$s?</string>
-    <string name="delete_workplace_text">Its location and schedules are deleted too. Planned shifts stay, without a workplace. Shifts you recorded there stay in your history and keep their pay.</string>
+    <string name="delete_workplace_text">Its location and schedules are deleted too. Single shifts in your schedule stay, without a workplace. Shifts you recorded there stay in your history and keep their pay.</string>
     <string name="no_workplaces">No workplaces yet</string>
     <string name="no_workplaces_text">Add the place where you work, on the spot or on the map. Shift Tracker can then notice when you arrive and leave.</string>
     <string name="workplace_name">Name</string>
@@ -150,31 +150,70 @@
 
     <!-- Schedule -->
     <string name="add_schedule">Add schedule</string>
-    <string name="edit_schedule">Edit schedule</string>
-    <string name="delete_schedule">Delete schedule</string>
-    <string name="delete_schedule_title">Delete this schedule?</string>
-    <string name="delete_schedule_text">Your next shifts no longer show these times, and arriving no longer counts as scheduled. Recorded shifts are kept.</string>
+    <string name="delete_schedule_title">Delete this weekly shift?</string>
+    <string name="delete_schedule_text">It is removed from every week. To take a single day off, tap that day in the schedule instead. Recorded shifts are kept.</string>
     <string name="workplace_first">Add a workplace first</string>
     <string name="workplace_first_text">Every scheduled shift belongs to a workplace.</string>
     <string name="go_to_workplaces">Go to Workplaces</string>
     <string name="no_schedule_yet">No schedule yet</string>
     <string name="no_schedule_yet_text">Add your working hours to see your next shift here, and to let shifts start by themselves if you want.</string>
-    <string name="repeats_weekly">Repeats every week</string>
     <string name="ends_next_day">%1$s, ends the next day</string>
-    <string name="auto_start_window">Arriving from %1$s to %2$s counts as this shift</string>
-    <string name="day_off">nothing scheduled</string>
+    <string name="edit_weekly">Edit weekly shift</string>
+    <string name="repeat_weekly">Repeat every week</string>
+    <string name="repeat_until">Until</string>
+    <string name="repeat_no_end">No end date</string>
+    <string name="repeat_needs_workplace">Choose a workplace above to repeat this shift.</string>
+    <string name="next_week">Next week</string>
+    <string name="day_off">Off</string>
+    <string name="schedule_total">%1$s · %2$s</string>
+    <string name="schedule_empty">Nothing scheduled</string>
+    <string name="clash_title">Shifts collide</string>
+    <!-- The placeholder is the workplace, the day and the hours, on three lines. -->
+    <string name="clash_text">You already have a shift at that time:\n\n%1$s\n\nYou can\'t work two shifts at once.</string>
+    <string name="clash_change">Change it</string>
+    <string name="save_anyway">Save anyway</string>
+    <string name="schedule_clashes">Shifts collide on %1$s</string>
+    <string name="share_schedule">Plan with a co-worker</string>
+    <string name="share_intro">You and your co-worker use one shared Google calendar. Each of you adds your own shifts here and sees the other\'s. It is free.</string>
+    <string name="share_step_create">1. Make a shared calendar</string>
+    <string name="share_step_create_text">Only one of you does this, on a computer at calendar.google.com:\n\n• Next to “Other calendars”, tap + and “Create new calendar”.\n• In its settings, under “Shared with”, add your co-worker\'s Google address and choose “Make changes to events”.\n• Your co-worker opens the e-mail invitation and adds the calendar.</string>
+    <string name="share_step_choose">2. Choose it on both phones</string>
+    <string name="share_access_text">The app needs access to the calendars on this phone. It only uses the one you choose.</string>
+    <string name="share_allow">Allow calendar access</string>
+    <string name="share_none_found">No shared calendar found yet. After you create it, it can take a few minutes to reach this phone. The Google account must be signed in here.</string>
+    <string name="share_look_again">Look again</string>
+    <string name="share_choose">Choose a calendar</string>
+    <string name="share_calendar">Shared calendar</string>
+    <string name="share_your_name">Your name</string>
+    <string name="share_start">Start sharing</string>
+    <string name="share_privacy">Everyone in the calendar sees your name, workplace names and shift times for the next 3 months. Your pay, notes and history are never shared.</string>
+    <string name="share_same_name">%1$s is already in this calendar</string>
+    <string name="share_same_name_text">Is that you, from before or from an earlier phone? If it is your co-worker, use another name.</string>
+    <string name="share_same_name_me">That\'s me</string>
+    <string name="share_same_name_other">Use another name</string>
+    <string name="share_on">Sharing is on</string>
+    <string name="share_on_text">Your co-worker sees every change to your schedule, usually within a few minutes. Their shifts appear in your schedule.</string>
+    <string name="share_paused">Sharing is paused</string>
+    <string name="share_paused_short">Your co-worker does not see your changes, and you do not see theirs.</string>
+    <string name="share_paused_access">The app may no longer use the calendars on this phone.</string>
+    <string name="share_paused_calendar">The shared calendar is not on this phone any more, or you may not change it. Check it in Google Calendar, or stop sharing and choose another one.</string>
+    <string name="share_fix">Show</string>
+    <string name="share_stop">Stop sharing</string>
+    <string name="share_stop_summary">Removes your coming shifts from the shared calendar</string>
+    <string name="share_stop_title">Stop sharing?</string>
+    <string name="share_stop_text">Your co-worker will no longer see your coming shifts. Your own schedule stays as it is.</string>
+    <string name="share_coworker">Co-worker</string>
+    <string name="share_all_day">All day</string>
+    <string name="share_dot_hint">● Your co-worker works</string>
+    <string name="schedule_hint">Tap a day to add or change a shift.</string>
+    <string name="change_this_day">Change only this day</string>
+    <string name="take_day_off">Take this day off</string>
+    <string name="change_every_week">Change every week</string>
+    <string name="day_taken_off">%1$s is off</string>
     <string name="workdays">Workdays</string>
     <string name="pick_a_day">Choose at least one day.</string>
     <string name="start">Start</string>
     <string name="end">End</string>
-    <string name="window">Arrival window</string>
-    <string name="window_text">Arriving in this window counts as coming to this shift. If you chose to start shifts automatically, only these arrivals do.</string>
-    <string name="window_opens">From</string>
-    <string name="window_closes">Until</string>
-    <string name="window_at_start">Start of the shift</string>
-    <string name="window_until_end">End of the shift</string>
-    <string name="window_before">%1$s before the start</string>
-    <string name="window_after">%1$s after the start</string>
 
     <!-- History -->
     <string name="no_shifts">No shifts yet</string>
@@ -247,12 +286,17 @@
     <string name="location_foreground">Only while the app is open. Automatic tracking needs it all the time.</string>
     <string name="location_always">Precise and all the time</string>
     <string name="notification_permission">Notifications</string>
+    <string name="appearance">Appearance</string>
+    <string name="appearance_colours">Light or dark mode</string>
+    <string name="appearance_system">Same as phone</string>
+    <string name="appearance_light">Light</string>
+    <string name="appearance_dark">Dark</string>
     <string name="your_data">Your data</string>
     <string name="export_failed">The file could not be saved. Try another folder.</string>
     <string name="erase_all">Delete all data</string>
     <string name="erase_all_summary">Shifts, plans, workplaces, schedules, pay and settings</string>
     <string name="erase_title">Delete all data?</string>
-    <string name="erase_text">This deletes every shift, planned shift, workplace, schedule, hourly rate and setting from this phone and stops automatic tracking and reminders. It cannot be undone. Files you exported are not affected.</string>
+    <string name="erase_text">This deletes every shift, workplace, schedule, hourly rate and setting from this phone and stops automatic tracking and reminders. It cannot be undone. Files you exported are not affected.</string>
     <string name="erase_confirm">Delete everything</string>
     <string name="erased">All data was deleted</string>
     <string name="about">About</string>
@@ -292,7 +336,7 @@
     <string name="info_estimates">Estimates and corrections</string>
     <string name="info_estimates_text">Times from location events are marked as location-based estimates, also when they are rounded. You can correct any time. The exact event times stay visible in the shift.\n\nIf the app does not know when you left, it asks instead of guessing. If you never answer whether a shift ended and come back more than 4 hours later, it is saved with the suggested end and marked for you to check.</string>
     <string name="info_privacy">What is stored</string>
-    <string name="info_privacy_text">Your workplaces with their coordinates, schedules, planned shifts, hourly rates, shifts, and a log of arrivals and departures that is kept for 60 days. The log contains no positions.\n\nAll of this stays on this phone unless you send or save an export. The app uses the internet only while you pick a workplace on the map. OpenFreeMap then receives the part of the map you look at. The search service Photon receives what you search for and roughly where the map is. If it finds nothing, your phone’s address service, usually Google’s, is asked. To open the map where you are, the app reads your position once and does not save it.\n\nThe app is left out of backups, so export your shifts before you change phones. You can delete everything in Settings.</string>
+    <string name="info_privacy_text">Your workplaces with their coordinates, schedules, hourly rates, shifts, and a log of arrivals and departures that is kept for 60 days. The log contains no positions.\n\nAll of this stays on this phone unless you send or save an export, back up to Google Drive, or plan with a co-worker. A Google Drive backup holds everything except the log and goes to your own Drive, through the Drive app. If you plan with a co-worker, your name, workplace names and coming shift times go into the calendar you chose. The app itself uses the internet only while you pick a workplace on the map. OpenFreeMap then receives the part of the map you look at. The search service Photon receives what you search for and roughly where the map is. If it finds nothing, your phone’s address service, usually Google’s, is asked. To open the map where you are, the app reads your position once and does not save it.\n\nAndroid’s own backup leaves the app out, so turn on Google Drive backup or save a backup in Settings before you change phones. You can delete everything in Settings.</string>
 
     <!-- Tracking log -->
     <string name="tracking_log">Tracking log</string>
@@ -446,6 +490,7 @@
     <string name="extra_amount">Amount</string>
     <string name="percent_invalid">Enter a percentage such as 25 or 12.5, up to 1000</string>
     <string name="hours_times_rate">%1$s at the hourly rate</string>
+    <string name="per_hour_with_extra">Per hour with extra</string>
     <string name="extra_of">+%1$s extra</string>
     <string name="includes_extra">Includes %1$s extra pay</string>
     <string name="unpaid_break">Unpaid break</string>
@@ -454,25 +499,19 @@
     <string name="worked_is">Worked: %1$s</string>
     <string name="problem_break_too_long">The break has to be shorter than the shift.</string>
 
-    <!-- Planned shifts and reminders -->
+    <!-- Shifts to come and reminders -->
     <string name="scheduled_now">Scheduled now</string>
     <string name="next_shift">Next shift</string>
-    <string name="planned_shifts">Planned shifts</string>
-    <string name="planned_shift">Planned shift</string>
-    <string name="plan_shift">Plan a shift</string>
-    <string name="plan_shift_text">A single shift on any date, with a reminder if you like</string>
     <string name="saved_as_plan">This shift is not over yet</string>
-    <string name="saved_as_plan_text">It is saved as a planned shift under Schedule. It moves to your history once it is recorded.</string>
-    <string name="problem_plan_too_long">A planned shift can last 24 hours at most.</string>
-    <string name="plan_over">This planned shift is over</string>
+    <string name="saved_as_plan_text">It is still to come, so it is saved in your schedule. It moves to your history once it is recorded.</string>
+    <string name="problem_plan_too_long">A shift in your schedule can last 24 hours at most.</string>
+    <string name="plan_over">This shift is over</string>
     <string name="plan_over_text">Correct the times if needed. Saving adds it to your history.</string>
-    <string name="delete_plan_text">The planned shift and its reminder are removed.</string>
+    <string name="delete_plan_text">The shift and its reminder are removed from your schedule.</string>
     <string name="plan_question">Did you work this shift?</string>
     <string name="plan_question_text">%1$s: %2$s. Nothing was recorded.</string>
     <string name="plan_worked">Yes, add it</string>
     <string name="plan_not_worked">No, remove it</string>
-    <string name="plan_reminder">Reminder: %1$s</string>
-    <string name="plan_alarm">Alarm: %1$s</string>
     <string name="reminder">Reminder</string>
     <string name="reminder_when">Remind me</string>
     <string name="reminder_none">Never</string>
@@ -495,9 +534,9 @@
     <string name="reminder_title_at">Upcoming shift at %1$s</string>
     <string name="action_stop">Stop</string>
     <string name="channel_reminders">Shift reminders</string>
-    <string name="channel_reminders_description">Before a planned shift, if you asked for a notification</string>
+    <string name="channel_reminders_description">Before a shift, if you asked for a notification</string>
     <string name="channel_alarms">Shift alarms</string>
-    <string name="channel_alarms_description">Rings before a planned shift, if you asked for an alarm</string>
+    <string name="channel_alarms_description">Rings before a shift, if you asked for an alarm</string>
 
     <!-- Export and import -->
     <string name="export_title">Export or send shifts</string>
@@ -529,13 +568,30 @@
     <string name="export_privacy">The file contains your workplaces’ names, your times and notes, but not your pay. It leaves this phone only if you send it.</string>
     <string name="file_saved">File saved</string>
     <string name="share_failed">The file could not be sent. Save it instead.</string>
-    <string name="schedule_and_pay">Schedule and pay file</string>
+    <string name="backup">Backup</string>
+    <string name="drive_backup">Back up to Google Drive</string>
+    <string name="drive_off">Saves by itself after every change. On the next screen, open the menu and choose Drive.</string>
+    <string name="drive_on">On. Saves by itself after every change.</string>
+    <string name="drive_failed">The last backup did not work. If this stays, turn it off and on again.</string>
+    <string name="drive_started">Google Drive backup is on</string>
+    <string name="drive_stopped">Google Drive backup is off. The file stays in Drive.</string>
+    <string name="drive_wrong_place">That was not Google Drive. Try again, open the menu at the top and choose Drive.</string>
+    <string name="drive_not_started">Could not save to Google Drive. Check the Drive app and try again.</string>
+    <string name="backup_save">Save a backup</string>
+    <string name="backup_last">All shifts, workplaces, schedules and pay. Last saved: %1$s</string>
+    <string name="backup_never">All shifts, workplaces, schedules and pay. Not saved yet.</string>
+    <string name="backup_restore">Restore a backup</string>
+    <string name="backup_restore_text">Adds what is missing here. Also reads schedule and pay files.</string>
+    <string name="backup_due">Keep your shifts safe</string>
+    <string name="backup_due_text">They are only on this phone. Turn on Google Drive backup in Settings, or save a file to another device, so you can restore them if the phone is lost or replaced.</string>
+    <string name="backup_later">Remind me in a month</string>
+    <string name="widget">Widget</string>
+    <string name="widget_add">Add to home screen</string>
+    <string name="widget_text">Clock in and out without opening the app</string>
+    <string name="widget_label">Clock in and out</string>
+    <string name="pay_so_far">Pay so far: %1$s</string>
     <string name="plan_send">Send schedule and pay</string>
-    <string name="plan_send_text">Workplaces with location, schedules, planned shifts and hourly rates</string>
-    <string name="plan_save">Save schedule and pay</string>
-    <string name="plan_save_text">The same as a file, to keep or to import on another phone</string>
-    <string name="plan_import">Import schedule and pay</string>
-    <string name="plan_import_text">From a file made by Shift Tracker</string>
+    <string name="plan_send_text">Without your recorded shifts: workplaces with location, schedule and hourly rates</string>
     <string name="import_title">Import this file?</string>
     <string name="import_confirm">Import</string>
     <string name="import_adds">This adds:\n%1$s</string>
@@ -544,18 +600,18 @@
         <item quantity="other">%d workplaces</item>
     </plurals>
     <plurals name="import_schedules">
-        <item quantity="one">%d weekly schedule</item>
-        <item quantity="other">%d weekly schedules</item>
+        <item quantity="one">%d weekly shift</item>
+        <item quantity="other">%d weekly shifts</item>
     </plurals>
     <plurals name="import_planned">
-        <item quantity="one">%d planned shift</item>
-        <item quantity="other">%d planned shifts</item>
+        <item quantity="one">%d single upcoming shift</item>
+        <item quantity="other">%d single upcoming shifts</item>
     </plurals>
     <string name="import_rates">The hourly rates and the currency, %1$s, are taken from the file. Shifts already recorded keep their hourly rate.</string>
     <string name="import_keeps">Nothing on this phone is deleted.</string>
     <string name="import_done">Imported</string>
     <string name="import_nothing">Everything in this file is already on this phone</string>
-    <string name="import_invalid">This is not a schedule and pay file from Shift Tracker, or it is damaged</string>
+    <string name="import_invalid">This is not a backup or a schedule and pay file from Shift Tracker, or it is damaged</string>
     <string name="import_unreadable">The file could not be read</string>
 
     <!-- Map -->

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.shifttracker.app.AppContainer
 import com.shifttracker.app.domain.Occurrence
+import com.shifttracker.app.domain.BackupInfo
 import com.shifttracker.app.domain.PayRates
 import com.shifttracker.app.domain.Plans
 import com.shifttracker.app.domain.ScheduleCalendar
@@ -51,6 +52,7 @@ data class HomeState(
     val rates: PayRates,
     /** Recent shifts; the screen adds them up for the current week. */
     val shifts: List<Shift>,
+    val isBackupDue: Boolean,
 ) {
     fun workplace(id: Long?): Workplace? = workplaces.firstOrNull { it.id == id }
 }
@@ -78,12 +80,14 @@ class HomeViewModel(private val app: AppContainer) : ViewModel() {
         val planned: List<PlannedShift>,
         val rates: PayRates,
         val visits: List<UnansweredVisit>,
+        val backup: BackupInfo,
     )
 
     private val extras = combine(
         app.plans.all,
         app.pay.rates,
         app.database.tracking().observeAskedVisits(),
+        app.settings.backup,
         ::Extras,
     )
 
@@ -123,8 +127,6 @@ class HomeViewModel(private val app: AppContainer) : ViewModel() {
     ): HomeState {
         val running = records.shifts.firstOrNull { it.isActive }
         val next = ScheduleCalendar.currentOrNext(records.schedules, now, zone, extras.planned)
-        val here = records.workplaces.firstOrNull { tracking.presence[it.id] == Presence.INSIDE }
-        val lastUsed = records.shifts.firstOrNull { it.workplaceId != null }?.workplaceId
         return HomeState(
             running = running,
             runningSchedule = running?.let { shift ->
@@ -139,10 +141,8 @@ class HomeViewModel(private val app: AppContainer) : ViewModel() {
             nextShift = next,
             workplaces = records.workplaces,
             hasSchedules = records.schedules.isNotEmpty() || extras.planned.isNotEmpty(),
-            suggestedWorkplaceId = here?.id
-                ?: next?.takeIf { it.acceptsArrivalAt(now) }?.workplaceId
-                ?: lastUsed
-                ?: records.workplaces.singleOrNull()?.id,
+            suggestedWorkplaceId =
+                suggestWorkplace(records.workplaces, tracking.presence, next, records.shifts, now),
             pendingEnd = records.pendingEnd,
             settings = settings,
             arrivals = records.arrivals.mapNotNull { arrival ->
@@ -157,8 +157,11 @@ class HomeViewModel(private val app: AppContainer) : ViewModel() {
             unanswered = Plans.overview(extras.planned, records.shifts, now, zone).unanswered,
             rates = extras.rates,
             shifts = records.shifts,
+            isBackupDue = extras.backup.isDue(records.shifts, now),
         )
     }
+
+    fun postponeBackup() = run { app.settings.setBackupPostponed(Instant.now()) }
 
     fun deletePlan(id: Long) = run { app.plans.delete(id) }
 
@@ -196,6 +199,18 @@ class HomeViewModel(private val app: AppContainer) : ViewModel() {
         viewModelScope.launch { action() }
     }
 }
+
+/** Where the user most likely wants to clock in. [shifts] come newest first. */
+fun suggestWorkplace(
+    workplaces: List<Workplace>,
+    presence: Map<Long, Presence>,
+    next: Occurrence?,
+    shifts: List<Shift>,
+    now: Instant,
+): Long? = workplaces.firstOrNull { presence[it.id] == Presence.INSIDE }?.id
+    ?: next?.takeIf { it.acceptsArrivalAt(now) }?.workplaceId
+    ?: shifts.firstOrNull { it.workplaceId != null }?.workplaceId
+    ?: workplaces.singleOrNull()?.id
 
 /** The week that contains [now], or null if nothing was worked in it. */
 fun HomeState.thisWeek(firstDayOfWeek: java.time.DayOfWeek, now: Instant): WeekSection? {

@@ -17,18 +17,25 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shifttracker.app.OpenRequest
 import com.shifttracker.app.R
+import com.shifttracker.app.domain.ShiftHistory
 import com.shifttracker.app.domain.StayRules
+import com.shifttracker.app.export.ExportFormat
+import com.shifttracker.app.export.Period
+import com.shifttracker.app.model.Shift
 import com.shifttracker.app.ui.Screen
 import com.shifttracker.app.ui.Tab
+import com.shifttracker.app.ui.common.CardAction
 import com.shifttracker.app.ui.common.ColumnPage
 import com.shifttracker.app.ui.common.GroupRow
 import com.shifttracker.app.ui.common.LocalFormats
+import com.shifttracker.app.ui.common.NoticeCard
 import com.shifttracker.app.ui.common.RowGroup
 import com.shifttracker.app.ui.common.appViewModel
 import com.shifttracker.app.ui.common.rememberNow
+import com.shifttracker.app.ui.export.ExportViewModel
+import com.shifttracker.app.ui.export.rememberFileActions
 import com.shifttracker.app.ui.schedule.UnansweredPlanCard
 import kotlinx.coroutines.launch
-import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -108,6 +115,7 @@ fun HomeScreen(
             OnShiftPanel(
                 shift = running,
                 schedule = state.runningSchedule,
+                rates = state.rates,
                 onEdit = { open(Screen.ShiftEditor(running.id)) },
                 onClockOut = {
                     scope.launch {
@@ -151,24 +159,46 @@ fun HomeScreen(
                 onRemove = { viewModel.deletePlan(planned.id) },
             )
         }
-        TrackingCards(state, open)
+        fun worked(shifts: List<Shift>) = listOfNotNull(
+            formats.duration(ShiftHistory.total(shifts, now)),
+            state.rates.total(shifts, now)?.let { formats.money(it, state.rates.currency) },
+        ).joinToString("\n")
 
         val week = state.thisWeek(formats.firstDayOfWeek, now)
+        val month = Period.month(LocalDate.now())
         RowGroup(
             listOf(
                 GroupRow(
                     title = stringResource(R.string.this_week),
                     icon = R.drawable.ic_timer,
-                    value = listOfNotNull(
-                        formats.duration(week?.total ?: Duration.ZERO),
-                        week?.let { section ->
-                            state.rates.total(section.days.flatMap { it.shifts }, now)
-                        }?.let { formats.money(it, state.rates.currency) },
-                    ).joinToString("\n"),
+                    value = worked(week?.days.orEmpty().flatMap { it.shifts }),
+                    onClick = { select(Tab.HISTORY) },
+                ),
+                GroupRow(
+                    title = stringResource(R.string.this_month),
+                    icon = R.drawable.ic_calendar_month,
+                    value = worked(state.shifts.filter { ShiftHistory.dayOf(it) in month }),
                     onClick = { select(Tab.HISTORY) },
                 ),
             ),
         )
+
+        TrackingCards(state, open)
+
+        if (state.isBackupDue) {
+            val files = rememberFileActions(appViewModel(::ExportViewModel), snackbar)
+            NoticeCard(
+                title = stringResource(R.string.backup_due),
+                text = stringResource(R.string.backup_due_text),
+                icon = R.drawable.ic_download,
+                primary = CardAction(stringResource(R.string.backup_save)) {
+                    files.save(ExportFormat.BACKUP, Period.ALL, null, true)
+                },
+                secondary = CardAction(stringResource(R.string.backup_later)) {
+                    viewModel.postponeBackup()
+                },
+            )
+        }
     }
 }
 

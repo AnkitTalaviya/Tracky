@@ -1,6 +1,7 @@
 package com.shifttracker.app.domain
 
 import com.google.common.truth.Truth.assertThat
+import com.shifttracker.app.model.PlannedShift
 import com.shifttracker.app.model.Schedule
 import org.junit.Test
 import java.time.DayOfWeek
@@ -45,6 +46,55 @@ class ScheduleCalendarTest {
     private fun matches(schedule: Schedule, time: String) =
         ScheduleCalendar.matching(listOf(schedule), at(time), berlin) != null
 
+    private fun plan(date: String, start: String, end: String, id: Long = 0) = PlannedShift(
+        id = id,
+        workplaceId = 2,
+        date = LocalDate.parse(date),
+        startTime = LocalTime.parse(start),
+        endTime = LocalTime.parse(end),
+    )
+
+    @Test
+    fun `a single shift collides with a weekly one at the same time`() {
+        val office = listOf(schedule("09:00", "17:00"))
+        fun clash(plan: PlannedShift, planned: List<PlannedShift> = emptyList()) =
+            ScheduleCalendar.clashOf(plan, office, planned, berlin)
+
+        assertThat(clash(plan("2026-12-07", "16:00", "20:00"))?.scheduleId).isEqualTo(1)
+        // One after the other is fine, and so is a free day.
+        assertThat(clash(plan("2026-12-07", "17:00", "20:00"))).isNull()
+        assertThat(clash(plan("2026-12-12", "09:00", "17:00"))).isNull()
+        // The night before reaches into the morning.
+        assertThat(clash(plan("2026-12-06", "22:00", "09:30"))?.date)
+            .isEqualTo(LocalDate.parse("2026-12-07"))
+        // A shift never collides with its own earlier version.
+        val saved = plan("2026-12-12", "09:00", "17:00", id = 5)
+        assertThat(clash(saved.copy(endTime = LocalTime.of(18, 0)), listOf(saved))).isNull()
+        assertThat(clash(saved.copy(id = 0), listOf(saved))?.plannedId).isEqualTo(5)
+    }
+
+    @Test
+    fun `a weekly shift collides with others still to come`() {
+        val today = LocalDate.parse("2026-12-07")
+        val office = schedule("09:00", "17:00", MONDAY)
+        fun clash(series: Schedule, vararg others: Schedule, planned: List<PlannedShift> = emptyList()) =
+            ScheduleCalendar.clashOf(series, others.toList(), planned, today, berlin)
+
+        val evening = schedule("16:00", "22:00", MONDAY, id = 0)
+        assertThat(clash(evening, office)?.date).isEqualTo(today)
+        assertThat(clash(office.copy(endTime = LocalTime.of(18, 0)), office)).isNull()
+        assertThat(clash(schedule("17:00", "22:00", MONDAY, id = 0), office)).isNull()
+        assertThat(clash(schedule("22:00", "10:00", DayOfWeek.SUNDAY, id = 0), office)?.date)
+            .isEqualTo(LocalDate.parse("2026-12-14"))
+        // A series that starts months from now, one that is over by then, and a single far-off day.
+        val spring = LocalDate.parse("2027-04-05")
+        assertThat(clash(evening, office.copy(firstDate = spring))?.date).isEqualTo(spring)
+        assertThat(clash(evening.copy(firstDate = spring), office.copy(lastDate = today))).isNull()
+        assertThat(clash(evening, planned = listOf(plan("2027-04-05", "20:00", "23:00", id = 3)))?.plannedId)
+            .isEqualTo(3)
+        assertThat(clash(evening, planned = listOf(plan("2026-11-30", "20:00", "23:00", id = 3)))).isNull()
+    }
+
     @Test
     fun `arrival counts from the window opening until the shift ends`() {
         val office = schedule("09:00", "17:00")
@@ -67,6 +117,33 @@ class ScheduleCalendarTest {
     @Test
     fun `days off do not match`() {
         assertThat(matches(schedule("09:00", "17:00"), "2026-12-12T09:00")).isFalse()
+    }
+
+    @Test
+    fun `a weekly shift keeps to its first and last day and leaves out days off`() {
+        val january = schedule("09:00", "17:00", MONDAY).copy(
+            firstDate = LocalDate.of(2027, 1, 5),
+            lastDate = LocalDate.of(2027, 1, 25),
+            skippedDates = setOf(LocalDate.of(2027, 1, 18)),
+        )
+        val extra = PlannedShift(
+            id = 7,
+            workplaceId = 1,
+            date = LocalDate.of(2027, 1, 18),
+            startTime = LocalTime.of(12, 0),
+            endTime = LocalTime.of(15, 0),
+        )
+        val shifts = ScheduleCalendar.between(
+            listOf(january),
+            listOf(extra),
+            LocalDate.of(2027, 1, 1),
+            LocalDate.of(2027, 2, 28),
+            berlin,
+        )
+        assertThat(shifts.map { it.date.dayOfMonth to it.plannedId })
+            .containsExactly(11 to null, 18 to 7L, 25 to null).inOrder()
+        assertThat(matches(january, "2027-01-18T09:00")).isFalse()
+        assertThat(matches(january, "2027-01-25T09:00")).isTrue()
     }
 
     @Test

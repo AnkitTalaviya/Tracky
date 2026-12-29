@@ -15,7 +15,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.lifecycleScope
 import com.shifttracker.app.format.Formats
+import com.shifttracker.app.model.Appearance
 import com.shifttracker.app.tracking.SyncReason
 import com.shifttracker.app.ui.MainScreen
 import com.shifttracker.app.ui.common.LocalFormats
@@ -27,20 +29,25 @@ class MainActivity : ComponentActivity() {
     private var openRequest by mutableStateOf<OpenRequest?>(null)
     private var formats by mutableStateOf<Formats?>(null)
 
+    /** Null until it is read. The splash screen stays that long, so the wrong colours never flash. */
+    private var appearance by mutableStateOf<Appearance?>(null)
+
     /** Switching location on or off in the quick settings shows up in the app right away. */
     private val locationSwitched = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = checkTracking()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        installSplashScreen().setKeepOnScreenCondition { appearance == null }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) openRequest = OpenRequest.from(intent)
         formats = Formats.of(this)
+        lifecycleScope.launch { container.settings.appearance.collect { appearance = it } }
         setContent {
+            val chosen = appearance ?: return@setContent
             CompositionLocalProvider(LocalFormats provides checkNotNull(formats)) {
-                ShiftTrackerTheme {
+                ShiftTrackerTheme(chosen) {
                     MainScreen(openRequest, onRequestHandled = { openRequest = null })
                 }
             }
@@ -84,6 +91,7 @@ class MainActivity : ComponentActivity() {
             container.trackingStatus.refresh()
             container.engine.processDue()
             container.plans.syncReminders()
+            container.shared.refresh()
             container.trackingSync.sync(SyncReason.APP_OPENED)
         }
     }

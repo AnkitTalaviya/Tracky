@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shifttracker.app.R
 import com.shifttracker.app.domain.Occurrence
+import com.shifttracker.app.domain.PayRates
 import com.shifttracker.app.model.Shift
 import com.shifttracker.app.ui.common.DropdownField
 import com.shifttracker.app.ui.common.LocalFormats
@@ -116,6 +117,7 @@ private fun NextShift(state: HomeState, now: Instant) {
 fun OnShiftPanel(
     shift: Shift,
     schedule: Occurrence?,
+    rates: PayRates,
     onEdit: () -> Unit,
     onClockOut: () -> Unit,
 ) {
@@ -151,6 +153,12 @@ fun OnShiftPanel(
                 stringResource(R.string.since_time, formats.moment(shift.start.at, shift.zone, now)),
                 style = MaterialTheme.typography.bodyLarge,
             )
+            rates.payOf(shift, now)?.let {
+                Text(
+                    stringResource(R.string.pay_so_far, formats.money(it, rates.currency)),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
             SourceLabel(shift.start.source, color = colors.mutedContent)
             if (shift.start.needsReview) {
                 Text(

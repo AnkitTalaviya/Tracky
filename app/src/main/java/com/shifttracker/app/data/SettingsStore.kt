@@ -11,11 +11,15 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.shifttracker.app.domain.BackupInfo
 import com.shifttracker.app.domain.PaySettings
+import com.shifttracker.app.model.Appearance
 import com.shifttracker.app.model.ArrivalAction
 import com.shifttracker.app.model.DepartureAction
 import com.shifttracker.app.model.TrackingBlocker
 import com.shifttracker.app.model.TrackingSettings
+import com.shifttracker.app.plans.DriveFile
+import com.shifttracker.app.share.Sharing
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -48,6 +52,32 @@ class SettingsStore(private val store: DataStore<Preferences>) {
 
     /** Until the user picks a currency, it is the one of the phone's region. */
     val pay: Flow<PaySettings> = store.data.map(::readPay).distinctUntilChanged()
+
+    val appearance: Flow<Appearance> = store.data
+        .map { enumOrNull<Appearance>(it[APPEARANCE]) ?: Appearance.SYSTEM }
+        .distinctUntilChanged()
+
+    /** Null while the schedule is not shared. */
+    val sharing: Flow<Sharing?> = store.data.map { preferences ->
+        Sharing(
+            calendarId = preferences[SHARE_CALENDAR] ?: return@map null,
+            calendarName = preferences[SHARE_CALENDAR_NAME].orEmpty(),
+            name = preferences[SHARE_NAME] ?: return@map null,
+            ownerId = preferences[SHARE_OWNER] ?: return@map null,
+        )
+    }.distinctUntilChanged()
+
+    val backup: Flow<BackupInfo> = store.data.map { preferences ->
+        BackupInfo(
+            savedAt = preferences[BACKUP_SAVED_AT]?.let(Instant::ofEpochMilli),
+            postponedAt = preferences[BACKUP_POSTPONED_AT]?.let(Instant::ofEpochMilli),
+        )
+    }.distinctUntilChanged()
+
+    /** Null while backups to Google Drive are off. */
+    val driveFile: Flow<DriveFile?> = store.data.map { preferences ->
+        preferences[DRIVE_FILE]?.let { DriveFile(it, preferences[DRIVE_FAILED] ?: false) }
+    }.distinctUntilChanged()
 
     val registration: Flow<RegistrationInfo> =
         store.data.map(::readRegistration).distinctUntilChanged()
@@ -86,6 +116,51 @@ class SettingsStore(private val store: DataStore<Preferences>) {
 
     suspend fun setCurrency(currency: Currency) {
         store.edit { it[CURRENCY] = currency.currencyCode }
+    }
+
+    suspend fun setAppearance(appearance: Appearance) {
+        store.edit { it[APPEARANCE] = appearance.name }
+    }
+
+    suspend fun setSharing(sharing: Sharing?) {
+        store.edit {
+            it.putOrRemove(SHARE_CALENDAR, sharing?.calendarId)
+            it.putOrRemove(SHARE_CALENDAR_NAME, sharing?.calendarName)
+            it.putOrRemove(SHARE_NAME, sharing?.name)
+            it.putOrRemove(SHARE_OWNER, sharing?.ownerId)
+        }
+    }
+
+    suspend fun setBackupSaved(at: Instant) {
+        store.edit { it[BACKUP_SAVED_AT] = at.toEpochMilli() }
+    }
+
+    /** Identifies what the file in Google Drive contains. */
+    suspend fun driveFingerprint(): String? = store.data.first()[DRIVE_FINGERPRINT]
+
+    /** Starts over with this file, or turns the backup off. */
+    suspend fun setDriveFile(uri: String?) {
+        store.edit {
+            it.putOrRemove(DRIVE_FILE, uri)
+            it.remove(DRIVE_FINGERPRINT)
+            it.remove(DRIVE_FAILED)
+        }
+    }
+
+    suspend fun setDriveFailed() {
+        store.edit { it[DRIVE_FAILED] = true }
+    }
+
+    suspend fun setDriveSaved(fingerprint: String, at: Instant) {
+        store.edit {
+            it[DRIVE_FINGERPRINT] = fingerprint
+            it[BACKUP_SAVED_AT] = at.toEpochMilli()
+            it.remove(DRIVE_FAILED)
+        }
+    }
+
+    suspend fun setBackupPostponed(at: Instant) {
+        store.edit { it[BACKUP_POSTPONED_AT] = at.toEpochMilli() }
     }
 
     suspend fun updateRegistration(change: (RegistrationInfo) -> RegistrationInfo) {
@@ -148,6 +223,16 @@ class SettingsStore(private val store: DataStore<Preferences>) {
         val ROUNDING_MINUTES = intPreferencesKey("rounding_minutes")
         val HOURLY_RATE = longPreferencesKey("hourly_rate")
         val CURRENCY = stringPreferencesKey("currency")
+        val SHARE_CALENDAR = longPreferencesKey("share_calendar")
+        val SHARE_CALENDAR_NAME = stringPreferencesKey("share_calendar_name")
+        val SHARE_NAME = stringPreferencesKey("share_name")
+        val SHARE_OWNER = stringPreferencesKey("share_owner")
+        val APPEARANCE = stringPreferencesKey("appearance")
+        val BACKUP_SAVED_AT = longPreferencesKey("backup_saved_at")
+        val BACKUP_POSTPONED_AT = longPreferencesKey("backup_postponed_at")
+        val DRIVE_FILE = stringPreferencesKey("drive_file")
+        val DRIVE_FINGERPRINT = stringPreferencesKey("drive_fingerprint")
+        val DRIVE_FAILED = booleanPreferencesKey("drive_failed")
         val REGISTRATION_EPOCH = stringPreferencesKey("registration_epoch")
         val REGISTERED_AT = longPreferencesKey("registered_at")
         val REGISTRATION_ERROR = intPreferencesKey("registration_error")

@@ -54,6 +54,7 @@ class MigrationTest {
         }
         helper.runMigrationsAndValidate(3).close()
         helper.runMigrationsAndValidate(4).close()
+        helper.runMigrationsAndValidate(5).close()
 
         val database = androidx.room3.Room
             .databaseBuilder<AppDatabase>(context, file.absolutePath)
@@ -69,7 +70,9 @@ class MigrationTest {
             assertThat(finished.breakMinutes).isEqualTo(0)
             assertThat(finished.extraPercent ?: finished.extraAmount).isNull()
             assertThat(database.workplaces().all().single().name).isEqualTo("Office")
-            assertThat(database.schedules().all()).hasSize(1)
+            val schedule = database.schedules().all().single()
+            assertThat(schedule.firstDate ?: schedule.lastDate).isNull()
+            assertThat(schedule.skippedDates).isEmpty()
             assertThat(database.plannedShifts().all()).isEmpty()
             assertThat(database.tracking().arrivals().single().askAt).isNull()
             assertThat(database.tracking().visits()).isEmpty()

@@ -321,7 +321,7 @@ fun TrackingCards(state: HomeState, open: (Screen) -> Unit) {
                     text = stringResource(R.string.no_schedule_yet_text),
                     icon = R.drawable.ic_calendar_month,
                     primary = CardAction(stringResource(R.string.add_schedule)) {
-                        open(Screen.ScheduleEditor())
+                        open(Screen.PlanEditor(repeats = true))
                     },
                 )
             }
@@ -374,7 +374,7 @@ private fun FirstSteps(state: HomeState, open: (Screen) -> Unit) {
                 R.string.step_schedule_text,
                 done = state.hasSchedules,
                 enabled = hasWorkplace,
-            ) { open(Screen.ScheduleEditor()) },
+            ) { open(Screen.PlanEditor(repeats = true)) },
             step(
                 R.string.step_tracking,
                 R.string.step_tracking_text,

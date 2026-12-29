@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Only for the map: showing it and looking up a shop or address, when the user opens it to
-         pick a workplace. Shifts, schedules and pay are never sent anywhere. -->
+         pick a workplace. Shifts, schedules and pay are never sent there. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Android 12 and newer require asking for both precisions together. -->
@@ -21,6 +21,10 @@
     <!-- Shows a ringing alarm on a locked phone. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Only for planning together with a co-worker in a shared calendar. Requested when the user
+         sets that up. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
 
     <!-- The app also works by hand, on devices without any of these. -->
     <uses-feature
@@ -91,6 +95,17 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".widget.ClockWidget"
+            android:exported="false"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/clock_widget" />
         </receiver>
         <receiver
             android:name=".tracking.GeofenceEventReceiver"

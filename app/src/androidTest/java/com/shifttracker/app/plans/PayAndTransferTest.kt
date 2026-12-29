@@ -12,6 +12,7 @@ import com.shifttracker.app.export.ExportFormat
 import com.shifttracker.app.export.Period
 import com.shifttracker.app.model.PlannedShift
 import com.shifttracker.app.model.Schedule
+import com.shifttracker.app.model.Appearance
 import com.shifttracker.app.model.Workplace
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -127,6 +128,78 @@ class PayAndTransferTest {
         app.planTransfer.import(file)
         assertThat(app.database.workplaces().all()).hasSize(2)
         assertThat(app.database.schedules().all()).hasSize(1)
+    }
+
+    @Test
+    fun a_single_day_can_leave_a_weekly_shift_and_come_back() = runBlocking {
+        val bar = app.workplaces.save(Workplace(name = "Bar", latitude = 1.0, longitude = 1.0), null)
+        val day = LocalDate.of(2027, 1, 4)
+        val id = app.workplaces.saveSchedule(
+            Schedule(
+                workplaceId = bar,
+                days = setOf(DayOfWeek.MONDAY),
+                startTime = LocalTime.of(9, 0),
+                endTime = LocalTime.of(17, 0),
+                firstDate = day,
+                lastDate = LocalDate.of(2027, 1, 31),
+            ),
+        )
+        app.workplaces.setSkipped(id, day, true)
+        app.workplaces.setSkipped(id, day.plusWeeks(1), true)
+        app.workplaces.setSkipped(id, day.plusWeeks(1), false)
+        val saved = checkNotNull(app.workplaces.schedule(id))
+        assertThat(saved.skippedDates).containsExactly(day)
+        assertThat(listOf(day, day.plusWeeks(1), day.plusWeeks(4)).map(saved::startsOn))
+            .containsExactly(false, true, false).inOrder()
+    }
+
+    @Test
+    fun the_colours_follow_the_phone_until_the_user_chooses() = runBlocking {
+        assertThat(app.settings.appearance.first()).isEqualTo(Appearance.SYSTEM)
+        app.settings.setAppearance(Appearance.LIGHT)
+        assertThat(app.settings.appearance.first()).isEqualTo(Appearance.LIGHT)
+    }
+
+    @Test
+    fun a_backup_brings_back_every_shift_and_its_pay() = runBlocking {
+        app.pay.setStandardRate(10_000, keepEarlierPay = true)
+        val id = app.workplaces.save(Workplace(name = "Bar", latitude = 1.0, longitude = 1.0), null)
+        addShift(id)
+        addShift(null, day = 1, rate = 50_000)
+        val first = app.database.shifts().all().last()
+        app.engine.updateShift(
+            first.id,
+            ShiftEdit(id, start, EndChoice.At(start.plusSeconds(7_200)), "changed", 30, 50_000),
+        )
+        val pays = pays()
+        app.engine.clockIn(id)
+        val backup = PlanFile.read(app.planTransfer.text(withShifts = true))
+        // The running shift is not finished, so it is not part of a backup.
+        assertThat(backup.shifts).hasSize(2)
+        app.eraser.eraseEverything()
+
+        // The other phone has its own rate and another place with another ID.
+        app.pay.setStandardRate(99_000, keepEarlierPay = true)
+        app.workplaces.save(Workplace(name = "Other", latitude = 5.0, longitude = 5.0), null)
+        assertThat(app.planTransfer.preview(backup).newShifts).isEqualTo(2)
+        app.planTransfer.import(backup)
+
+        assertThat(pays()).isEqualTo(pays)
+        val restored = app.database.shifts().all().last()
+        val bar = app.database.workplaces().all().single { it.name == "Bar" }
+        assertThat(restored.workplaceId).isEqualTo(bar.id)
+        assertThat(restored.notes).isEqualTo("changed")
+        assertThat(restored.breakMinutes).isEqualTo(30)
+        assertThat(app.database.shifts().changesOf(restored.id)).isNotEmpty()
+
+        // Neither a second import nor one after a correction doubles a shift.
+        assertThat(app.planTransfer.preview(backup).newShifts).isEqualTo(0)
+        app.engine.updateShift(
+            restored.id,
+            ShiftEdit(bar.id, start, EndChoice.At(start.plusSeconds(9_000)), ""),
+        )
+        app.planTransfer.import(backup)
+        assertThat(app.database.shifts().all()).hasSize(2)
     }
 
     @Test

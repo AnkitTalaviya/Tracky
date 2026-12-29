@@ -3,6 +3,8 @@ package com.shifttracker.app.ui.settings
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.material3.SnackbarHostState
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +20,7 @@ import androidx.lifecycle.viewModelScope
 import com.shifttracker.app.AppContainer
 import com.shifttracker.app.BuildConfig
 import com.shifttracker.app.R
+import com.shifttracker.app.model.Appearance
 import com.shifttracker.app.model.ArrivalAction
 import com.shifttracker.app.model.DepartureAction
 import com.shifttracker.app.model.TrackingSettings
@@ -26,6 +29,7 @@ import com.shifttracker.app.tracking.LocationAccess
 import com.shifttracker.app.tracking.SyncReason
 import com.shifttracker.app.tracking.TrackingStatus
 import com.shifttracker.app.ui.Screen
+import com.shifttracker.app.widget.ClockWidget
 import com.shifttracker.app.ui.common.ChoiceDialog
 import com.shifttracker.app.ui.common.ColumnPage
 import com.shifttracker.app.ui.common.ConfirmDialog
@@ -44,11 +48,19 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Duration
 
-data class SettingsState(val settings: TrackingSettings, val tracking: TrackingStatus)
+data class SettingsState(
+    val settings: TrackingSettings,
+    val tracking: TrackingStatus,
+    val appearance: Appearance,
+)
 
 class SettingsViewModel(private val app: AppContainer) : ViewModel() {
-    val state = combine(app.settings.settings, app.trackingStatus.status, ::SettingsState)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val state = combine(
+        app.settings.settings,
+        app.trackingStatus.status,
+        app.settings.appearance,
+        ::SettingsState,
+    ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setTracking(enabled: Boolean) = change {
         app.settings.setAutomaticTracking(enabled)
@@ -66,6 +78,8 @@ class SettingsViewModel(private val app: AppContainer) : ViewModel() {
 
     fun setRoundingMinutes(minutes: Int) = change { app.settings.setRoundingMinutes(minutes) }
 
+    fun setAppearance(appearance: Appearance) = change { app.settings.setAppearance(appearance) }
+
     suspend fun eraseEverything() = app.scope.async { app.eraser.eraseEverything() }.await()
 
     private fun change(action: suspend () -> Unit) {
@@ -73,7 +87,7 @@ class SettingsViewModel(private val app: AppContainer) : ViewModel() {
     }
 }
 
-private enum class SettingsDialog { ARRIVAL, STAY, DEPARTURE, GRACE, ROUNDING, ERASE }
+private enum class SettingsDialog { ARRIVAL, STAY, DEPARTURE, GRACE, ROUNDING, APPEARANCE, ERASE }
 
 @Composable
 fun SettingsScreen(
@@ -90,9 +104,21 @@ fun SettingsScreen(
         spacing = 0,
     ) {
         val state = current ?: return@ColumnPage
+        SectionTitle(stringResource(R.string.appearance))
+        RowGroup(
+            listOf(
+                GroupRow(
+                    stringResource(R.string.appearance_colours),
+                    icon = R.drawable.ic_contrast,
+                    value = appearanceText(state.appearance),
+                    onClick = { dialog = SettingsDialog.APPEARANCE },
+                ),
+            ),
+        )
         TrackingSection(state, viewModel, open) { dialog = it }
         PermissionSection(state.tracking.readiness)
         PaySection(open, snackbar)
+        WidgetSection()
         DataSection(open) { dialog = SettingsDialog.ERASE }
         SectionTitle(stringResource(R.string.about))
         RowGroup(
@@ -116,7 +142,7 @@ fun SettingsScreen(
                 GroupRow(stringResource(R.string.version), value = BuildConfig.VERSION_NAME),
             ),
         )
-        SettingsDialogs(dialog, state.settings, viewModel, snackbar) { dialog = null }
+        SettingsDialogs(dialog, state, viewModel, snackbar) { dialog = null }
     }
 }
 
@@ -262,6 +288,31 @@ private fun PermissionSection(readiness: DeviceReadiness) {
     )
 }
 
+/** Android asks where to put it. Some home screens cannot do that. */
+@Composable
+private fun WidgetSection() {
+    val context = LocalContext.current
+    val manager = remember { AppWidgetManager.getInstance(context) }
+    if (manager?.isRequestPinAppWidgetSupported != true) return
+    SectionTitle(stringResource(R.string.widget))
+    RowGroup(
+        listOf(
+            GroupRow(
+                stringResource(R.string.widget_add),
+                stringResource(R.string.widget_text),
+                R.drawable.ic_add,
+                onClick = {
+                    manager.requestPinAppWidget(
+                        ComponentName(context, ClockWidget::class.java),
+                        null,
+                        null,
+                    )
+                },
+            ),
+        ),
+    )
+}
+
 @Composable
 private fun DataSection(open: (Screen) -> Unit, onErase: () -> Unit) {
     SectionTitle(stringResource(R.string.your_data))
@@ -287,11 +338,12 @@ private fun DataSection(open: (Screen) -> Unit, onErase: () -> Unit) {
 @Composable
 private fun SettingsDialogs(
     dialog: SettingsDialog?,
-    settings: TrackingSettings,
+    state: SettingsState,
     viewModel: SettingsViewModel,
     snackbar: SnackbarHostState,
     onDismiss: () -> Unit,
 ) {
+    val settings = state.settings
     val scope = rememberCoroutineScope()
     val erased = stringResource(R.string.erased)
     when (dialog) {
@@ -341,6 +393,15 @@ private fun SettingsDialogs(
             onDismiss = onDismiss,
         )
 
+        SettingsDialog.APPEARANCE -> ChoiceDialog(
+            title = stringResource(R.string.appearance_colours),
+            options = Appearance.entries,
+            selected = state.appearance,
+            label = { appearanceText(it) },
+            onSelect = viewModel::setAppearance,
+            onDismiss = onDismiss,
+        )
+
         SettingsDialog.ERASE -> ConfirmDialog(
             title = stringResource(R.string.erase_title),
             text = stringResource(R.string.erase_text),
@@ -355,6 +416,15 @@ private fun SettingsDialogs(
         )
     }
 }
+
+@Composable
+private fun appearanceText(appearance: Appearance): String = stringResource(
+    when (appearance) {
+        Appearance.SYSTEM -> R.string.appearance_system
+        Appearance.LIGHT -> R.string.appearance_light
+        Appearance.DARK -> R.string.appearance_dark
+    },
+)
 
 @Composable
 private fun arrivalText(action: ArrivalAction): String = stringResource(

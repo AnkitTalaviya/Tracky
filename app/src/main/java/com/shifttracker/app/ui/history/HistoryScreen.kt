@@ -55,6 +55,7 @@ import com.shifttracker.app.ui.common.LocalFormats
 import com.shifttracker.app.ui.common.MaxContentWidth
 import com.shifttracker.app.ui.common.Page
 import com.shifttracker.app.ui.common.PageMargin
+import com.shifttracker.app.ui.common.PeriodHeader
 import com.shifttracker.app.ui.common.PlaceFilter
 import com.shifttracker.app.ui.common.PlainCard
 import com.shifttracker.app.ui.common.appViewModel
@@ -320,28 +321,15 @@ private fun PeriodSwitch(span: Span, period: Period, stepsBack: Long, onChange: 
     val formats = LocalFormats.current
     val from = period.from ?: return
     val to = period.to ?: return
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        IconButton({ onChange(stepsBack + 1) }) {
-            Icon(
-                painterResource(R.drawable.ic_chevron_right),
-                stringResource(R.string.earlier),
-                Modifier.rotate(180f),
-            )
-        }
-        Text(
-            when {
-                span == Span.MONTH -> formats.month(from)
-                stepsBack == 0L -> stringResource(R.string.this_week)
-                else -> formats.dateRange(from, to)
-            },
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.titleLarge,
-            textAlign = TextAlign.Center,
-        )
-        IconButton({ onChange(stepsBack - 1) }, enabled = stepsBack > 0) {
-            Icon(painterResource(R.drawable.ic_chevron_right), stringResource(R.string.later))
-        }
-    }
+    PeriodHeader(
+        title = when {
+            span == Span.MONTH -> formats.month(from)
+            stepsBack == 0L -> stringResource(R.string.this_week)
+            else -> formats.dateRange(from, to)
+        },
+        onEarlier = { onChange(stepsBack + 1) },
+        onLater = if (stepsBack > 0) ({ onChange(stepsBack - 1) }) else null,
+    )
 }
 
 @Composable

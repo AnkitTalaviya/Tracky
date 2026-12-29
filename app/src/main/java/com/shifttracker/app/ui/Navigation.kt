@@ -39,14 +39,26 @@ sealed interface Screen : NavKey {
     data class WorkplaceEditor(val id: Long? = null) : Screen
 
     @Serializable
-    data class ScheduleEditor(val id: Long? = null) : Screen
+    data class ScheduleEditor(val id: Long) : Screen
 
     @Serializable
     data class ShiftEditor(val id: Long? = null) : Screen
 
-    /** A shift planned for one date. */
+    /**
+     * A shift to come. Without an [id], a new one on [day], counted from 1970.
+     *
+     * [repeats] suggests a weekly shift. [replaces] is a weekly shift that has other hours on [day].
+     */
     @Serializable
-    data class PlanEditor(val id: Long? = null) : Screen
+    data class PlanEditor(
+        val id: Long? = null,
+        val day: Long? = null,
+        val repeats: Boolean = false,
+        val replaces: Long? = null,
+    ) : Screen
+
+    @Serializable
+    data object ShareSchedule : Screen
 
     /** The days to begin with, counted from 1970. Null means no limit. */
     @Serializable

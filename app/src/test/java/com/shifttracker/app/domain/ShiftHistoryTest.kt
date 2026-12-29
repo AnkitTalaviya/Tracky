@@ -139,6 +139,25 @@ class ShiftHistoryTest {
     }
 
     @Test
+    fun `finds the recorded shift at the same time`() {
+        val shifts = listOf(
+            shift(1, "2026-12-05T09:00", "2026-12-05T17:00:40"),
+            shift(2, "2026-12-06T09:00", null),
+            shift(3, "2026-12-20T09:00", null, active = true),
+        )
+        fun clash(start: String, end: String?, id: Long? = null) =
+            ShiftHistory.clashOf(id, at(start), end?.let(::at), shifts, now)?.id
+
+        assertThat(clash("2026-12-05T16:00", "2026-12-05T18:00")).isEqualTo(1)
+        assertThat(clash("2026-12-05T16:00", null)).isEqualTo(1)
+        assertThat(clash("2026-12-05T10:00", "2026-12-05T18:00", id = 1)).isNull()
+        // Seconds are never shown, so they must not cause an alert.
+        assertThat(clash("2026-12-05T17:00", "2026-12-05T18:00")).isNull()
+        assertThat(clash("2026-12-06T08:00", "2026-12-06T18:00")).isNull()
+        assertThat(clash("2026-12-20T08:00", "2026-12-20T10:00")).isEqualTo(3)
+    }
+
+    @Test
     fun `impossible edits are refused`() {
         fun problem(start: String, end: EndChoice) = ShiftEdit(null, at(start), end, "").problem(now)
         assertThat(problem("2026-12-21T09:00", EndChoice.Unknown))

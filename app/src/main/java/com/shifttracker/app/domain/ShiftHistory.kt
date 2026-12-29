@@ -5,6 +5,7 @@ import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 
 /** Why a shift deserves a second look. */
@@ -98,11 +99,29 @@ object ShiftHistory {
             }
         }
 
+    /**
+     * The recorded shift that one from [start] to [end] would collide with. Without an [end], only
+     * the start is compared. Seconds do not count, because they are never shown.
+     */
+    fun clashOf(id: Long?, start: Instant, end: Instant?, shifts: List<Shift>, now: Instant): Shift? {
+        val from = start.truncatedTo(ChronoUnit.MINUTES)
+        val to = end?.truncatedTo(ChronoUnit.MINUTES) ?: from.plus(1, ChronoUnit.MINUTES)
+        return shifts.filter { it.id != id }.sortedBy { it.start.at }.firstOrNull { shift ->
+            val otherEnd = shift.end?.at ?: if (shift.isActive) now else return@firstOrNull false
+            from < otherEnd.truncatedTo(ChronoUnit.MINUTES) &&
+                shift.start.at.truncatedTo(ChronoUnit.MINUTES) < to
+        }
+    }
+
     private fun overlappingIds(shifts: List<Shift>, now: Instant): Set<Long> {
         val spans = shifts
             .mapNotNull { shift ->
                 val end = shift.end?.at ?: if (shift.isActive) now else return@mapNotNull null
-                Triple(shift.id, shift.start.at, end)
+                Triple(
+                    shift.id,
+                    shift.start.at.truncatedTo(ChronoUnit.MINUTES),
+                    end.truncatedTo(ChronoUnit.MINUTES),
+                )
             }
             .sortedBy { it.second }
         val result = mutableSetOf<Long>()

@@ -2,9 +2,14 @@ package com.shifttracker.app.plans
 
 import com.shifttracker.app.domain.Money
 import com.shifttracker.app.domain.PaySettings
+import com.shifttracker.app.model.ChangeKind
 import com.shifttracker.app.model.PlannedShift
 import com.shifttracker.app.model.ReminderKind
 import com.shifttracker.app.model.Schedule
+import com.shifttracker.app.model.Shift
+import com.shifttracker.app.model.ShiftChange
+import com.shifttracker.app.model.ShiftTime
+import com.shifttracker.app.model.TimeSource
 import com.shifttracker.app.model.Workplace
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -14,8 +19,12 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 import java.util.Currency
 import java.util.Locale
+
+/** A finished shift with its edit history. */
+data class SavedShift(val shift: Shift, val changes: List<ShiftChange>)
 
 /** Workplaces, schedules, planned shifts and rates, as read from a file. IDs count within the file. */
 data class PlanContents(
@@ -23,6 +32,8 @@ data class PlanContents(
     val workplaces: List<Workplace>,
     val schedules: List<Schedule>,
     val planned: List<PlannedShift>,
+    /** The recorded shifts, if this is a full backup. Null for schedule and pay alone. */
+    val shifts: List<SavedShift>? = null,
 ) {
     val hasRates: Boolean
         get() = pay.hourlyRate != null || workplaces.any { it.hourlyRate != null }
@@ -32,17 +43,24 @@ data class PlanContents(
 class PlanFileException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /**
- * The file format for moving schedule and pay to another phone. Recorded shifts are not part of it.
+ * The file format for schedule and pay, and for full backups, which hold the recorded shifts as well.
+ *
+ * The two have different format names, so an app that knows only the first kind refuses a backup
+ * instead of silently leaving out the shifts.
  *
  * Reading is strict: a file with one impossible value is refused as a whole, so that an import never
  * ends up half-done.
  */
 object PlanFile {
     private const val FORMAT = "shift-tracker-plan"
+    private const val BACKUP_FORMAT = "shift-tracker-backup"
     private const val VERSION = 1
     private const val LONGEST_NAME = 200
     private const val LONGEST_NOTE = 10_000
     private const val MOST_ENTRIES = 5_000
+    private const val MOST_SHIFTS = 50_000
+    private val POSSIBLE_TIMES =
+        Instant.parse("1970-01-01T00:00:00Z")..Instant.parse("2200-01-01T00:00:00Z")
     private const val MINUTES_PER_DAY = 24 * 60
     const val LONGEST_REMINDER_MINUTES = 30 * MINUTES_PER_DAY
 
@@ -54,7 +72,7 @@ object PlanFile {
 
     fun write(contents: PlanContents, now: Instant): String = json.encodeToString(
         FileRecord(
-            format = FORMAT,
+            format = if (contents.shifts == null) FORMAT else BACKUP_FORMAT,
             version = VERSION,
             exportedAt = now.toString(),
             currency = contents.pay.currency.currencyCode,
@@ -73,6 +91,9 @@ object PlanFile {
                     it.endTime.toString(),
                     it.windowBeforeMinutes,
                     it.windowAfterMinutes,
+                    it.firstDate?.toString(),
+                    it.lastDate?.toString(),
+                    it.skippedDates.sorted().map(LocalDate::toString),
                 )
             },
             plannedShifts = contents.planned.map {
@@ -86,7 +107,41 @@ object PlanFile {
                     it.reminderKind.name.lowercase(Locale.ROOT),
                 )
             },
+            shifts = contents.shifts?.map(::record),
         ),
+    )
+
+    private fun record(saved: SavedShift): ShiftRecord {
+        val shift = saved.shift
+        return ShiftRecord(
+            workplaceId = shift.workplaceId,
+            workplace = shift.workplaceName,
+            timeZone = shift.zone.id,
+            start = record(shift.start),
+            end = shift.end?.let(::record),
+            scheduledEnd = shift.scheduledEnd?.toString(),
+            notes = shift.notes,
+            hourlyRate = shift.hourlyRate?.let(::rate),
+            breakMinutes = shift.breakMinutes,
+            extraPercent = shift.extraPercent?.let(::rate),
+            extraAmount = shift.extraAmount?.let(::rate),
+            changes = saved.changes.map {
+                ChangeRecord(
+                    it.changedAt.toString(),
+                    it.kind.name.lowercase(Locale.ROOT),
+                    it.oldValue,
+                    it.newValue,
+                )
+            },
+        )
+    }
+
+    private fun record(time: ShiftTime) = TimeRecord(
+        at = time.at.toString(),
+        source = time.source.name.lowercase(Locale.ROOT),
+        detectedAt = time.detectedAt?.toString(),
+        receivedAt = time.receivedAt?.toString(),
+        needsReview = time.needsReview,
     )
 
     /** Throws [PlanFileException] if anything in the file is wrong. */
@@ -96,10 +151,11 @@ object PlanFile {
         } catch (e: SerializationException) {
             throw PlanFileException("Not a plan file", e)
         }
-        check(file.format == FORMAT) { "Unknown format" }
+        check(file.format == if (file.shifts == null) FORMAT else BACKUP_FORMAT) { "Unknown format" }
         check(file.version == VERSION) { "Unknown version ${file.version}" }
         val count = file.workplaces.size + file.schedules.size + file.plannedShifts.size
         check(count <= MOST_ENTRIES) { "Too many entries" }
+        check(file.shifts.orEmpty().size <= MOST_SHIFTS) { "Too many shifts" }
         return try {
             contents(file)
         } catch (e: DateTimeException) {
@@ -127,8 +183,65 @@ object PlanFile {
                 check(record.workplaceId == null || record.workplaceId in ids) { "Unknown workplace" }
                 planned(record)
             },
+            shifts = file.shifts?.map { record ->
+                check(record.workplaceId == null || record.workplaceId in ids) { "Unknown workplace" }
+                saved(record)
+            },
         )
     }
+
+    private fun saved(record: ShiftRecord): SavedShift {
+        check(record.notes.length <= LONGEST_NOTE) { "Notes too long" }
+        check((record.workplace?.length ?: 0) <= LONGEST_NAME) { "Invalid name" }
+        check(record.breakMinutes in 0..MINUTES_PER_DAY) { "Invalid break" }
+        check(record.extraPercent == null || record.extraAmount == null) { "Two kinds of extra pay" }
+        val start = shiftTime(record.start)
+        val end = record.end?.let(::shiftTime)
+        check(end == null || end.at >= start.at) { "The end is before the start" }
+        return SavedShift(
+            Shift(
+                workplaceId = record.workplaceId,
+                workplaceName = record.workplace,
+                zone = ZoneId.of(record.timeZone),
+                start = start,
+                end = end,
+                activeSlot = null,
+                scheduledEnd = record.scheduledEnd?.let(::instant),
+                notes = record.notes,
+                hourlyRate = record.hourlyRate?.let(::readRate),
+                breakMinutes = record.breakMinutes,
+                extraPercent = record.extraPercent?.let(::readRate),
+                extraAmount = record.extraAmount?.let(::readRate),
+            ),
+            record.changes.map(::change),
+        )
+    }
+
+    private fun shiftTime(record: TimeRecord) = ShiftTime(
+        at = instant(record.at),
+        source = TimeSource.valueOf(record.source.uppercase(Locale.ROOT)),
+        detectedAt = record.detectedAt?.let(::instant),
+        receivedAt = record.receivedAt?.let(::instant),
+        needsReview = record.needsReview,
+    )
+
+    private fun change(record: ChangeRecord): ShiftChange {
+        val kind = ChangeKind.valueOf(record.kind.uppercase(Locale.ROOT))
+        if (kind == ChangeKind.START || kind == ChangeKind.END || kind == ChangeKind.REOPENED) {
+            // The editor shows these as times.
+            listOfNotNull(record.old, record.new).forEach(::instant)
+        }
+        return ShiftChange(
+            shiftId = 0,
+            changedAt = instant(record.at),
+            kind = kind,
+            oldValue = record.old,
+            newValue = record.new,
+        )
+    }
+
+    private fun instant(text: String): Instant = Instant.parse(text)
+        .also { check(it in POSSIBLE_TIMES) { "Impossible time" } }
 
     private fun workplace(record: WorkplaceRecord): Workplace {
         check(record.id > 0) { "Invalid ID" }
@@ -162,6 +275,9 @@ object PlanFile {
             endTime = time(record.end),
             windowBeforeMinutes = record.windowBeforeMinutes,
             windowAfterMinutes = record.windowAfterMinutes,
+            firstDate = record.firstDate?.let(LocalDate::parse),
+            lastDate = record.lastDate?.let(LocalDate::parse),
+            skippedDates = record.skippedDates.map(LocalDate::parse).toSet(),
         )
     }
 
@@ -205,6 +321,41 @@ object PlanFile {
         val workplaces: List<WorkplaceRecord> = emptyList(),
         val schedules: List<ScheduleRecord> = emptyList(),
         val plannedShifts: List<PlannedRecord> = emptyList(),
+        /** Only in a backup. */
+        val shifts: List<ShiftRecord>? = null,
+    )
+
+    @Serializable
+    private data class ShiftRecord(
+        val workplaceId: Long? = null,
+        val workplace: String? = null,
+        val timeZone: String,
+        val start: TimeRecord,
+        val end: TimeRecord? = null,
+        val scheduledEnd: String? = null,
+        val notes: String = "",
+        val hourlyRate: String? = null,
+        val breakMinutes: Int = 0,
+        val extraPercent: String? = null,
+        val extraAmount: String? = null,
+        val changes: List<ChangeRecord> = emptyList(),
+    )
+
+    @Serializable
+    private data class TimeRecord(
+        val at: String,
+        val source: String,
+        val detectedAt: String? = null,
+        val receivedAt: String? = null,
+        val needsReview: Boolean = false,
+    )
+
+    @Serializable
+    private data class ChangeRecord(
+        val at: String,
+        val kind: String,
+        val old: String? = null,
+        val new: String? = null,
     )
 
     @Serializable
@@ -225,6 +376,9 @@ object PlanFile {
         val end: String,
         val windowBeforeMinutes: Int = Schedule.DEFAULT_WINDOW_BEFORE_MINUTES,
         val windowAfterMinutes: Int? = null,
+        val firstDate: String? = null,
+        val lastDate: String? = null,
+        val skippedDates: List<String> = emptyList(),
     )
 
     @Serializable

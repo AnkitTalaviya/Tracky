@@ -89,6 +89,14 @@ class MoneyTest {
     }
 
     @Test
+    fun `pay per hour is spread over the time worked`() {
+        // 108.50 plus 20 in 7 hours is 18.357 an hour.
+        assertThat(Money.perHour(128_500, Duration.ofHours(7), euro)).isEqualTo(18_360)
+        assertThat(Money.perHour(10_000, Duration.ofMinutes(30), euro)).isEqualTo(20_000)
+        assertThat(Money.perHour(10_000, Duration.ZERO, euro)).isNull()
+    }
+
+    @Test
     fun `an unpaid break is not paid`() {
         val rates = PayRates(euro, standard = 10_000, byWorkplace = emptyMap())
         assertThat(rates.payOf(shift(8 * 60).copy(breakMinutes = 30), start)).isEqualTo(75_000)

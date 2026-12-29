@@ -2,12 +2,18 @@ package com.shifttracker.app.tracking
 
 import androidx.room3.withWriteTransaction
 import com.shifttracker.app.data.AppDatabase
+import com.shifttracker.app.domain.Occurrence
+import com.shifttracker.app.domain.ScheduleCalendar
 import com.shifttracker.app.model.Presence
 import com.shifttracker.app.model.Schedule
 import com.shifttracker.app.model.Workplace
 import com.shifttracker.app.model.WorkplaceMonitoring
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** Saves workplaces and schedules, and keeps the geofences in step with them. */
 class WorkplaceRepository(
@@ -96,6 +102,22 @@ class WorkplaceRepository(
             schedules.update(schedule)
             schedule.id
         }
+
+    /** The first shift still to come that is at the same time as the weekly shift [schedule]. */
+    suspend fun clashOf(schedule: Schedule): Occurrence? {
+        val others = schedules.all()
+        val planned = database.plannedShifts().all()
+        return withContext(Dispatchers.Default) {
+            ScheduleCalendar.clashOf(schedule, others, planned, LocalDate.now(), ZoneId.systemDefault())
+        }
+    }
+
+    /** Takes one day out of a weekly shift, or puts it back. */
+    suspend fun setSkipped(id: Long, date: LocalDate, skipped: Boolean) {
+        val schedule = schedules.get(id) ?: return
+        val dates = if (skipped) schedule.skippedDates + date else schedule.skippedDates - date
+        schedules.update(schedule.copy(skippedDates = dates))
+    }
 
     suspend fun deleteSchedule(id: Long) = schedules.delete(id)
 

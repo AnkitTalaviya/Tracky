@@ -26,6 +26,8 @@ data class Occurrence(
     /** …up to and including here may start the shift automatically. */
     val windowEnd: Instant,
 ) {
+    fun overlaps(other: Occurrence): Boolean = start < other.end && other.start < end
+
     fun acceptsArrivalAt(time: Instant): Boolean = time in windowStart..windowEnd
 }
 
@@ -84,6 +86,55 @@ object ScheduleCalendar {
             .minByOrNull { Duration.between(it.start, arrival).abs() }
     }
 
+    /** Every shift that starts from [from] to [to], weekly and single ones together. */
+    fun between(
+        schedules: List<Schedule>,
+        planned: List<PlannedShift>,
+        from: LocalDate,
+        to: LocalDate,
+        zone: ZoneId,
+    ): List<Occurrence> = occurrences(schedules, from, to, zone)
+        .plus(planned.filter { it.date in from..to }.map { occurrence(it, zone) })
+        .sortedBy { it.start }
+        .toList()
+
+    /** Those of [shifts] that are at the same time as another one, which nobody can work. */
+    fun clashing(shifts: List<Occurrence>): Set<Occurrence> = shifts.filter { shift ->
+        shifts.any { it !== shift && it.overlaps(shift) }
+    }.toSet()
+
+    /** The first of the existing shifts that [plan] would collide with. */
+    fun clashOf(
+        plan: PlannedShift,
+        schedules: List<Schedule>,
+        planned: List<PlannedShift>,
+        zone: ZoneId,
+    ): Occurrence? {
+        val wanted = occurrence(plan, zone)
+        // The days around it cover shifts that go past midnight.
+        return between(schedules, planned, plan.date.minusDays(1), plan.date.plusDays(1), zone)
+            .firstOrNull { it.plannedId != (plan.id.takeIf { id -> id != 0L } ?: -1L) && it.overlaps(wanted) }
+    }
+
+    /** The first existing shift from [today] on that the weekly shift [series] would collide with. */
+    fun clashOf(
+        series: Schedule,
+        schedules: List<Schedule>,
+        planned: List<PlannedShift>,
+        today: LocalDate,
+        zone: ZoneId,
+    ): Occurrence? {
+        val others = schedules.filter { it.id != series.id }
+        val from = maxOf(today, series.firstDate ?: today)
+        // Once every series has begun, the weeks repeat. The extra ones make up for days off.
+        val lastChange = (others.mapNotNull { it.firstDate } + planned.map { it.date } + from).max()
+        val to = minOf(lastChange, from.plusYears(2)).plusWeeks(8)
+        val wanted = occurrences(listOf(series), from, to, zone).associateBy { it.date }
+        return between(others, planned, from.minusDays(1), to.plusDays(1), zone).firstOrNull { other ->
+            (-1L..1L).any { wanted[other.date.plusDays(it)]?.overlaps(other) == true }
+        }
+    }
+
     /** The shift scheduled right now, or else the next one to start. */
     fun currentOrNext(
         schedules: List<Schedule>,
@@ -107,7 +158,7 @@ object ScheduleCalendar {
         var date = from
         while (date <= to) {
             for (schedule in schedules) {
-                if (date.dayOfWeek in schedule.days) yield(occurrence(schedule, date, zone))
+                if (schedule.startsOn(date)) yield(occurrence(schedule, date, zone))
             }
             date = date.plusDays(1)
         }

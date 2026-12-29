@@ -50,8 +50,9 @@ Execution, Deployment > Build Tools > Gradle > Gradle JDK**.
    selects that place and fills in its name.
 3. Adjust the radius if needed. 150 m suits most places. Below that, Android misses more arrivals.
    Tap **Save**.
-4. In **Schedule**, add your workdays, your start and end times, and how early or late an arrival
-   may start a shift. If the end time is earlier than the start, the shift ends the next day.
+4. In **Schedule**, tap **+**, set your start and end times, turn on **Repeat every week** and choose
+   your workdays. Arriving from an hour before the start until the end counts
+   as coming to that shift.
 5. On **Home**, tap **Turn on** and follow the steps. For background location, choose **Allow all
    the time**.
 
@@ -62,10 +63,20 @@ miss the question and leave after a long stay, you are asked whether to add the 
 lets you change the minimum stay, the grace period and the rounding, or let shifts start and end by
 themselves. The exact arrival and departure times always stay with the shift.
 
-## Plan single shifts
+## Schedule
 
-Tap **+** in **History**, or **Plan a shift** in **Schedule**, and choose the date and times. A shift
-that is over goes into your history. One that is not over yet becomes a planned shift:
+**Schedule** is one calendar, by **Week** or **Month**. The arrows lead to the weeks and months ahead.
+Tap a day to add a shift, or to change one.
+
+- A shift takes place once, or every week on the days you choose, for good or until the end of a month.
+- For a weekly shift, you can change or take off a single day without touching the other weeks.
+
+**Plan with a co-worker** (the people icon) shows both your shifts in one schedule, through a Google
+calendar you share. One of you creates it at calendar.google.com and lets the other make changes to
+events. Then both choose it in the app. Each phone writes only its own shifts, 13 weeks ahead. A
+co-worker without the app can add events to the calendar by hand.
+
+A shift that takes place once also has these features:
 
 - It can remind you by notification or by alarm, as long before the start as you choose. An alarm
   rings for up to 5 minutes, or until you stop it.
@@ -73,6 +84,11 @@ that is over goes into your history. One that is not over yet becomes a planned 
   leaves off for new apps. The app shows what is missing and opens the right setting.
 - It counts as scheduled for automatic tracking.
 - If it passes without a recorded shift, the app asks whether you worked it. It never assumes so.
+
+## Widget
+
+**Settings > Add to home screen** adds a widget that clocks in and out. It starts at the workplace you
+are at, the one scheduled now, or the one you used last. The notification that follows can undo it.
 
 ## Pay
 
@@ -91,14 +107,20 @@ chosen, the shifts become a table of date, hours and pay with the total below. T
 The totals always match the shifts shown, and the share button starts with the same period and
 workplace.
 
-## Export, send and import
+## Export, back up and restore
 
 - **Shifts:** the share button in **History** creates a PDF, Excel, CSV or JSON file for any period.
   Send it straight to another app or save it. Pay is left out unless you turn on **Include pay**.
-- **Schedule and pay:** **Settings** can send, save and import one file with your workplaces,
-  schedules, planned shifts and hourly rates. Importing adds what is missing and deletes nothing, but
-  it replaces the usual hourly rate and the currency.
-- Recorded shifts cannot be imported.
+- **Google Drive:** **Settings > Back up to Google Drive** keeps one file in your Drive up to date after
+  every change. Android's file picker asks once where to put it. The Drive app does the upload, so
+  there is no extra login and no cost. **Restore a backup** can open that file on another phone.
+- **Backup:** **Settings > Save a backup** writes everything you recorded and set up for work to one
+  file: shifts, workplaces, schedules, planned shifts and rates. A shift that is still running and the
+  tracking settings are not in it. Keep the file somewhere other than the phone. The app reminds you
+  once a month if there are new shifts.
+- **Restore a backup** adds what is missing and deletes nothing, but it replaces the usual hourly rate
+  and the currency. Restoring the same file twice changes nothing.
+- **Send schedule and pay** shares the same file without your shifts, for example with a colleague.
 
 ## What to expect from automatic times
 
@@ -132,11 +154,13 @@ Google Maps next to the app, because an idle emulator never looks for its locati
 | CSV export | **History > Export or send shifts**, choose CSV, save the file and open it in a spreadsheet. | One row per shift with times, sources, time zone, rate and pay. |
 | PDF and Excel | On the same page, choose PDF or Excel and tap **Send to an app**. | Android's share sheet opens, and the app you choose receives the file. |
 | Map | Tap **Pick on a map**, search for a shop, then tap the name of another one. | The map opens where you are. The pin and circle move to each place. **Use** puts its position and name into the workplace. |
-| Reminder | Plan a shift 10 minutes ahead with an alarm 5 minutes before, and lock the phone. | The alarm rings on time, and **Stop** silences it. |
+| Reminder | Add a shift to the schedule 10 minutes ahead with an alarm 5 minutes before, and lock the phone. | The alarm rings on time, and **Stop** silences it. |
 | Pay | Set an hourly rate of 20 and add a past shift of 3 hours. | History shows 60.00 for it. |
 | Extra pay | Edit that shift and add 25 percent extra. | The editor and History show 75.00, of which 15.00 is extra. |
 | Workplace filter | In **History**, choose one workplace. | Only its shifts are listed, and the totals change with them. |
-| Schedule and pay | Save the file, then import it on another phone, or here after **Delete all data**. | Workplaces, schedules, planned shifts and rates are back. |
+| Backup | Save a backup, then restore it on another phone, or here after **Delete all data**. | Shifts, workplaces, schedules, planned shifts and rates are back. |
+| Google Drive backup | Turn it on, choose Drive, then add a shift and wait a minute. | The file in Drive shows a new time, and **Restore a backup** can read it. |
+| Widget | Add the widget from **Settings**, then tap **Clock in** and **Clock out** on it. | The app shows the same shift. A notification offers **Undo** each time. |
 | Delete everything | **Settings > Delete all data**. | The app is empty, and tracking is off. |
 
 Debug builds can play events without moving the phone:
@@ -198,13 +222,16 @@ migration, so that updates keep existing shifts. Room writes each version to `ap
 
 The app stores workplaces, schedules, planned shifts, hourly rates, shifts, and a 60-day log of arrival and departure events for
 troubleshooting. It never stores your position in between, and it is excluded from Android's cloud
-backup. Exports go only where you save or send them. To move to a new phone, import the schedule and
-pay file there. Your shift history can be exported to keep, but not imported.
+backup. Exports go only where you save or send them. A Google Drive backup, if you turn it on, goes
+to your own Drive through the Drive app. To move to a new phone, restore a backup there.
 
 The app uses the internet only when you open the map or search on it. The map comes from
 [OpenFreeMap](https://openfreemap.org), which needs no key or account and sees the area you look at.
 Searches go to [Photon](https://photon.komoot.io), which also gets the rough position of the map. If it
 finds nothing, the phone's address service, usually Google's, is asked. Your shifts and pay are never part of that.
+
+If you plan with a co-worker, your name, workplace names and coming shift times go into the calendar
+you chose, which your calendar account synchronises. Pay, notes and recorded shifts do not.
 
 Google Play services does the watching on the phone. How Google handles Location Accuracy is up to
 your Google settings.

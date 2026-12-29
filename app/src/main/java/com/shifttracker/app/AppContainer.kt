@@ -7,8 +7,10 @@ import com.shifttracker.app.export.ShiftExporter
 import com.shifttracker.app.notifications.AppNotifications
 import com.shifttracker.app.pay.PayRepository
 import com.shifttracker.app.plans.AndroidReminderAlarm
+import com.shifttracker.app.plans.DriveBackup
 import com.shifttracker.app.plans.PlanRepository
 import com.shifttracker.app.plans.PlanTransfer
+import com.shifttracker.app.share.SharedCalendar
 import com.shifttracker.app.tracking.AlarmManagerWakeUp
 import com.shifttracker.app.tracking.AndroidDeviceState
 import com.shifttracker.app.tracking.CurrentLocation
@@ -90,6 +92,8 @@ class AppContainer(context: Context) {
         })
     }
 
+    val driveBackup: DriveBackup by lazy { DriveBackup(context, settings, planTransfer) }
+
     val currentLocation = CurrentLocation(context, device)
 
     val placeSearch = PlaceSearch(context)
@@ -98,8 +102,10 @@ class AppContainer(context: Context) {
 
     val exporter: ShiftExporter by lazy { ShiftExporter(context, database, pay, planTransfer) }
 
+    val shared: SharedCalendar by lazy { SharedCalendar(context, database, settings) }
+
     val eraser: DataEraser by lazy {
-        DataEraser(settings, trackingSync, engine, plans, clearFilesAndNotifications = {
+        DataEraser(settings, trackingSync, engine, plans, shared, driveBackup, clearFilesAndNotifications = {
             exporter.deleteSharedFiles()
             notifications.clearAll()
             mapCache.clear()

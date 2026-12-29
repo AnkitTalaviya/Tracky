@@ -33,6 +33,9 @@ enum class ExportFormat(
 
     /** Not the history, but workplaces, schedule and pay, for another phone to import. */
     PLAN("application/json", "json", "shift-plan"),
+
+    /** Everything in [PLAN] and all recorded shifts, to restore later. */
+    BACKUP("application/json", "json", "shift-backup"),
     ;
 
     fun fileName(date: LocalDate): String = "$prefix-$date.$extension"
@@ -92,6 +95,7 @@ class ShiftExporter(
                 throw IOException("Access to the file was refused", e)
             }
         }
+        if (format == ExportFormat.BACKUP) plans.backupSaved()
     }
 
     /**
@@ -152,7 +156,9 @@ class ShiftExporter(
             rates = rates,
             workplaces = database.workplaces().all(),
             schedules = database.schedules().all()
-                .filter { placeKey == null || placeKey == "id:${it.workplaceId}" },
+                .filter { placeKey == null || placeKey == "id:${it.workplaceId}" }
+                // Weekly shifts that have ended no longer describe the schedule.
+                .filter { schedule -> schedule.lastDate?.let { it >= LocalDate.now() } ?: true },
             firstDayOfWeek = Formats.of(context).firstDayOfWeek,
             now = now,
             includesPay = includesPay,
@@ -167,8 +173,8 @@ class ShiftExporter(
         placeKey: String?,
         includesPay: Boolean,
     ): (OutputStream) -> Unit {
-        if (format == ExportFormat.PLAN) {
-            val text = plans.text()
+        if (format == ExportFormat.PLAN || format == ExportFormat.BACKUP) {
+            val text = plans.text(withShifts = format == ExportFormat.BACKUP)
             return { it.write(text.toByteArray()) }
         }
         val report = report(period, placeKey, includesPay)
@@ -185,7 +191,7 @@ class ShiftExporter(
                 out.write(JsonExport.write(report.shifts, report.now).toByteArray())
             }
 
-            ExportFormat.PLAN -> error("Handled above")
+            ExportFormat.PLAN, ExportFormat.BACKUP -> error("Handled above")
         }
     }
 

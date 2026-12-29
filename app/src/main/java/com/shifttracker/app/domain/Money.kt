@@ -41,6 +41,15 @@ object Money {
             .setScale(digits(currency), RoundingMode.HALF_UP),
     )
 
+    /** What [pay] comes to for each hour [worked]. Null if no time was worked. */
+    fun perHour(pay: Long, worked: Duration, currency: Currency): Long? {
+        val minutes = worked.toMinutes().takeIf { it > 0 } ?: return null
+        return fromDecimal(
+            toDecimal(pay).multiply(BigDecimal(MINUTES_PER_HOUR))
+                .divide(BigDecimal(minutes), digits(currency), RoundingMode.HALF_UP),
+        )
+    }
+
     /** To what can be paid out in [currency]. */
     fun rounded(amount: Long, currency: Currency): Long =
         fromDecimal(toDecimal(amount).setScale(digits(currency), RoundingMode.HALF_UP))

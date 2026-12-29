@@ -37,6 +37,8 @@ import com.shifttracker.app.R
 import com.shifttracker.app.domain.PayRates
 import com.shifttracker.app.export.ExportFormat
 import com.shifttracker.app.export.Period
+import com.shifttracker.app.plans.DriveBackup
+import com.shifttracker.app.plans.DriveResult
 import com.shifttracker.app.plans.ImportPreview
 import com.shifttracker.app.plans.PlanContents
 import com.shifttracker.app.plans.PlanFileException
@@ -56,11 +58,23 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.time.ZoneId
 import java.util.Currency
 
 class PayViewModel(private val app: AppContainer) : ViewModel() {
     val workplaces = app.workplaces.all
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val backup = app.settings.backup
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val driveFile = app.settings.driveFile
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    suspend fun startDrive(file: Uri): DriveResult =
+        app.scope.async { app.driveBackup.start(file) }.await()
+
+    suspend fun stopDrive() = app.scope.async { app.driveBackup.stop() }.await()
 
     val rates = app.pay.rates.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -99,6 +113,7 @@ fun PaySection(
 ) {
     val rates = viewModel.rates.collectAsStateWithLifecycle().value ?: return
     val workplaces by viewModel.workplaces.collectAsStateWithLifecycle()
+    val backup by viewModel.backup.collectAsStateWithLifecycle()
     val formats = LocalFormats.current
     var dialog by rememberSaveable { mutableStateOf<PayDialog?>(null) }
     val actions = rememberFileActions(files, snackbar)
@@ -132,26 +147,29 @@ fun PaySection(
             ),
         ),
     )
-    SectionTitle(stringResource(R.string.schedule_and_pay))
+    SectionTitle(stringResource(R.string.backup))
     RowGroup(
         listOf(
+            driveRow(viewModel, snackbar),
+            GroupRow(
+                stringResource(R.string.backup_save),
+                backup?.savedAt?.let {
+                    stringResource(R.string.backup_last, formats.moment(it, ZoneId.systemDefault()))
+                } ?: stringResource(R.string.backup_never),
+                R.drawable.ic_download,
+                onClick = { actions.save(ExportFormat.BACKUP, Period.ALL, null, true) },
+            ),
+            GroupRow(
+                stringResource(R.string.backup_restore),
+                stringResource(R.string.backup_restore_text),
+                R.drawable.ic_history,
+                onClick = rememberImport(viewModel, snackbar),
+            ),
             GroupRow(
                 stringResource(R.string.plan_send),
                 stringResource(R.string.plan_send_text),
                 R.drawable.ic_share,
                 onClick = { actions.share(ExportFormat.PLAN, Period.ALL, null, true) },
-            ),
-            GroupRow(
-                stringResource(R.string.plan_save),
-                stringResource(R.string.plan_save_text),
-                R.drawable.ic_download,
-                onClick = { actions.save(ExportFormat.PLAN, Period.ALL, null, true) },
-            ),
-            GroupRow(
-                stringResource(R.string.plan_import),
-                stringResource(R.string.plan_import_text),
-                R.drawable.ic_upload,
-                onClick = rememberImport(viewModel, snackbar),
             ),
         ),
     )
@@ -171,6 +189,51 @@ fun PaySection(
             onDismiss = { dialog = null },
         )
     }
+}
+
+/** A switch. Turning it on asks once where in Google Drive the file should be. */
+@Composable
+private fun driveRow(viewModel: PayViewModel, snackbar: SnackbarHostState): GroupRow {
+    val file by viewModel.driveFile.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(ExportFormat.BACKUP.mimeType),
+    ) { chosen ->
+        if (chosen == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val message = when (viewModel.startDrive(chosen)) {
+                DriveResult.SAVED -> R.string.drive_started
+                DriveResult.NOT_DRIVE -> R.string.drive_wrong_place
+                DriveResult.FAILED -> R.string.drive_not_started
+            }
+            snackbar.showSnackbar(resources.getString(message))
+        }
+    }
+    val failed = file?.hasFailed == true
+    return GroupRow(
+        title = stringResource(R.string.drive_backup),
+        detail = stringResource(
+            when {
+                failed -> R.string.drive_failed
+                file != null -> R.string.drive_on
+                else -> R.string.drive_off
+            },
+        ),
+        icon = R.drawable.ic_upload,
+        checked = file != null,
+        isWarning = failed,
+        onClick = {
+            if (file == null) {
+                picker.launch(DriveBackup.FILE_NAME)
+            } else {
+                scope.launch {
+                    viewModel.stopDrive()
+                    snackbar.showSnackbar(resources.getString(R.string.drive_stopped))
+                }
+            }
+        },
+    )
 }
 
 @Composable
@@ -279,6 +342,8 @@ private fun describe(preview: ImportPreview): String {
     val formats = LocalFormats.current
     val pay = preview.contents.pay
     val additions = listOfNotNull(
+        preview.newShifts.takeIf { it > 0 }
+            ?.let { pluralStringResource(R.plurals.shift_count, it, it) },
         preview.newWorkplaces.takeIf { it > 0 }
             ?.let { pluralStringResource(R.plurals.import_workplaces, it, it) },
         preview.newSchedules.takeIf { it > 0 }
